@@ -1,0 +1,1150 @@
+// ---------------------------------------------------------------------
+//  Base (application) view: all game state and logic lives here.
+//  Children always call hvBase:Method() so that self is the base view.
+//
+//  gS is the whole game, saved in the app's preferences entry:
+//    map     one byte for each of 96 x 56 cells, row by row: what is there
+//            (0..63, see below) + 64 once you have seen it + 128 if lit
+//    mons    creatures {t, x, y, hp, mhp, en, slp, conf, fear, gold, known}
+//    things  items on the floor;  pack, worn, stock: the other items
+//            {k kind, n count, th, td, ac, ego, id, cur, ch, x, y}
+//    known, look, dead    one entry for each kind of item or creature
+//
+//  What is in a cell:
+//    0 floor  1 wall  2 vein  3 vein with gold  4 rubble  5 door  6 open door
+//    7 hidden door  8 locked door  9 edge of the world  10 stairs down  11 up
+//    12-16 pit, dart, gas, rune, trapdoor;  22-26 the same, still hidden
+//    30 grass  31 flowers  32 path  33 tree  34 water  35 roof  36 house
+//    40-45 shop doors
+//
+//  Kinds of item (cat): 0 weapon  1 bow  2 body  3 shield  4 head  5 hands
+//    6 feet  7 ring  8 amulet  9 light  10 ammunition  11 potion  12 scroll
+//    13 wand  14 food  15 gold  16 gem  17 oil.  0 to 9 are also the slots
+//    of worn.
+// ---------------------------------------------------------------------
+
+DefConst('kHvBase, {
+    viewClass: clView,
+    viewFlags: vApplication + vVisible + vClickable,
+    viewFormat: vfFillWhite + vfFrameBlack + vfPen(2),
+    viewJustify: 0,
+    viewBounds: {left: 0, top: 0, right: 240, bottom: 320},
+    ReorientToScreen: ROM_DefRotateFunc,
+
+    stepChildren: [kHvStatusView, kHvBoardView, kHvHealthView, kHvHealthBar,
+                   kHvManaView, kHvManaBar, kHvInfoView, kHvLogView,
+                   kHvBtn0, kHvBtn1, kHvBtn2, kHvBtn3, kHvBtn4, kHvBtn5,
+                   kHvBtn6, kHvBtn7, kHvBtn8, kHvBtn9, kHvBtn10, kHvBtn11,
+                   kHvInfoButton, kHvBtn12, kHvBtn13, kHvBtn14, kHvCloseBox],
+
+    // ---------------- view lifecycle ----------------
+
+    viewSetupFormScript: func()
+    begin
+        local b := GetAppParams();
+        self.hvBase := self;
+        self.views := Clone({});
+        self.gFx := Array(0, nil);
+        self.gFxNo := 0;
+        self.gTask := nil;
+        self.gTaskNo := 0;
+        self.gAim := nil;
+        self.gList := nil;
+        self.viewBounds := RelBounds(b.appAreaLeft, b.appAreaTop,
+                                     b.appAreaWidth, b.appAreaHeight);
+        if not self.gLog then
+        begin
+            self.gLog := Array(0, nil);
+            self.gLos := Array(195, 0);
+            self.gVis := Array(195, nil);
+            self.gQueue := Array(3000, 0);
+            :LoadPrefs();
+        end;
+    end,
+
+    // Changing child views while the app is still opening makes the Newton
+    // skip its first full drawing, so that waits until just afterwards.
+    viewSetupDoneScript: func()
+    begin
+        AddDelayedSend(self, 'FirstPaint, [], 50);
+        nil;
+    end,
+
+    FirstPaint: func()
+    begin
+        if not self.views or not self.views.status then return nil;
+        :UpdateUI();
+        :Dirty();
+    end,
+
+    // paint the background and frame ourselves, so nothing behind shows
+    viewDrawScript: func()
+    begin
+        local b := :LocalBox();
+        :DrawShape(MakeRect(b.left, b.top, b.right, b.bottom), kHvFrameStyle);
+    end,
+
+    viewQuitScript: func()
+    begin
+        self.gTask := nil;
+        self.gAim := nil;
+        if self.gPrefsSlip then self.gPrefsSlip:Close();
+        if self.gTextSlip then self.gTextSlip:Close();
+        if self.gNameSlip then self.gNameSlip:Close();
+        if self.gMapSlip then self.gMapSlip:Close();
+        self.gList := nil;                          // so that closing it does nothing more
+        if self.gListSlip then self.gListSlip:Close();
+        :SavePrefs();
+        self.views := nil;
+    end,
+
+    // All positions.  Upright: the board on top, the rest below.
+    // Sideways: the board on the left, the rest on the right.
+    Layout: func()
+    begin
+        local vb := self.viewBounds;
+        local w := vb.right - vb.left;
+        local h := vb.bottom - vb.top;
+        local btnTop := h - 23;
+        local btns := Array(15, nil);
+        local x;
+        for i := 0 to 2 do btns[12 + i] := RelBounds(28 + i * 40, btnTop, 37, 16);
+        if w > h then
+        begin
+            x := 314;
+            for i := 0 to 11 do
+                btns[i] := RelBounds(x + (i mod 3) * 53, btnTop - 77 + (i div 3) * 19, 50, 16);
+            for i := 0 to 2 do btns[12 + i] := RelBounds(x + 24 + i * 38, btnTop, 35, 16);
+            return {btnTop: btnTop, infoLeft: x, btns: btns,
+                    board: RelBounds(5, 5, 304, 264),
+                    status: RelBounds(x, 5, w - x - 4, 15),
+                    healthT: RelBounds(x, 22, 86, 13), healthBar: RelBounds(x + 88, 25, w - x - 94, 8),
+                    manaT: RelBounds(x, 36, 86, 13), manaBar: RelBounds(x + 88, 39, w - x - 94, 8),
+                    info: RelBounds(x, 50, w - x - 4, 52),
+                    logBox: RelBounds(x, 105, w - x - 4, btnTop - 77 - 108)};
+        end;
+        x := (w - 11) div 6;
+        for i := 0 to 11 do
+            btns[i] := RelBounds(6 + (i mod 6) * x, btnTop - 40 + (i div 6) * 20, x - 3, 16);
+        return {btnTop: btnTop, infoLeft: 6, btns: btns,
+                status: RelBounds(4, 4, w - 8, 15),
+                board: RelBounds((w - 304) div 2, 20, 304, 264),
+                healthT: RelBounds(8, 287, 86, 13), healthBar: RelBounds(94, 290, 62, 8),
+                manaT: RelBounds(166, 287, 82, 13), manaBar: RelBounds(250, 290, 62, 8),
+                info: RelBounds(8, 301, w - 16, 26),
+                logBox: RelBounds(8, 329, w - 16, Max(btnTop - 372, 13))};
+    end,
+
+    // ---------------- small helpers ----------------
+
+    // 0 .. n-1
+    R: func(n)
+    begin
+        if n < 2 then return 0;
+        return Random(0, n - 1);
+    end,
+
+    Dice: func(n, sides)
+    begin
+        local t := n;
+        for i := 1 to n do t := t + :R(sides);
+        return t;
+    end,
+
+    Dist: func(x1, y1, x2, y2) Max(Abs(x1 - x2), Abs(y1 - y2)),
+
+    Clamp: func(v, lo, hi) Max(lo, Min(v, hi)),
+
+    Live: func() self.gS and not self.gS.over,
+
+    Inside: func(x, y) x > 0 and y > 0 and x < 95 and y < 55,
+
+    // what is in cell c
+    What: func(c) Band(ExtractByte(self.gS.map, c), 63),
+
+    // change it, keeping whether it's seen and lit
+    PutIn: func(c, f)
+    begin
+        local map := self.gS.map;
+        StuffByte(map, c, Band(ExtractByte(map, c), 192) + f);
+        self.gStale := true;
+    end,
+
+    IsSeen: func(c) Band(ExtractByte(self.gS.map, c), 64) > 0,
+
+    See: func(c) StuffByte(self.gS.map, c, Bor(ExtractByte(self.gS.map, c), 64)),
+
+    LightUp: func(c) StuffByte(self.gS.map, c, Bor(ExtractByte(self.gS.map, c), 128)),
+
+    Signed: func(v)
+    begin
+        if v < 0 then return "" & v;
+        return "+" & v;
+    end,
+
+    // the bonus that a stat of the delver gives
+    Bonus: func(i) (self.gS.stat[i] + 190) div 2 - 100,
+
+    Folk: func() kHvFolk[self.gS.folk],
+    Calling: func() kHvCallings[self.gS.calling],
+
+    // ---------------- items ----------------
+
+    NewItem: func(k, n)
+    begin
+        local q := kHvKinds[k];
+        local it := {k: k, n: n, th: 0, td: 0, ac: 0, ego: 0, id: nil, cur: nil, ch: 0, x: 0, y: 0};
+        if q.cat = 9 then it.ch := q.b;
+        if q.cat = 13 then it.ch := q.a + :R(q.b);
+        return it;
+    end,
+
+    SomeOf: func(it, n)
+    begin
+        local one := Clone(it);
+        one.n := n;
+        return one;
+    end,
+
+    SomeGold: func(d) :NewItem(kHvKGold, 8 + :R(20) + d * (6 + :R(14))),
+
+    // quality 0 is ordinary floor loot, 1 is a better hoard
+    RandomItem: func(d, quality)
+    begin
+        local k, q, lim, keep, it, r, good;
+        local n := 0;
+        while n < 300 do
+        begin
+            n := n + 1;
+            k := :R(Length(kHvKinds));
+            q := kHvKinds[k];
+            lim := d + 1;
+            if :R(12) = 0 then lim := d + 6;
+            if q.lv <= lim and q.cat <> 15 then
+            begin
+                // favor consumables, and drop outgrown gear
+                keep := 100;
+                if q.cat <= 6 then
+                begin
+                    keep := 55;
+                    if q.lv < d - 7 then keep := 12;
+                end;
+                if :R(100) < keep then n := 300;
+            end;
+        end;
+        it := :NewItem(k, 1);
+        if q.cat = 10 then it.n := 10 + :R(20);
+        if q.cat = 14 or q.cat = 17 then it.n := 1 + :R(3);
+        if q.cat <= 6 then
+        begin
+            r := :R(100) - quality * 25 - d;
+            if r < 30 then
+            begin
+                good := 1 + :R(2 + d div 4);
+                if q.cat <= 1 then
+                begin
+                    it.th := good;
+                    it.td := 1 + :R(2 + d div 4);
+                end
+                else it.ac := good;
+                if :R(100) < 12 + d + quality * 20 then :AddEgo(it, d);
+            end
+            else if r > 86 and quality = 0 then
+            begin
+                it.cur := true;
+                if q.cat <= 1 then
+                begin
+                    it.th := -1 - :R(5);
+                    it.td := -1 - :R(5);
+                end
+                else it.ac := -1 - :R(5);
+            end;
+        end;
+        return it;
+    end,
+
+    AddEgo: func(it, d)
+    begin
+        local cat := kHvKinds[it.k].cat;
+        local e := 0;
+        if cat = 0 then e := 1 + :R(3);
+        if cat = 2 or cat = 3 then e := 4 + :R(2);
+        if cat = 6 then e := 6;
+        if cat = 4 then e := 7;
+        if cat = 5 then e := 8;
+        if kHvEgos[e].lv <= d + 3 then it.ego := e;
+        nil;
+    end,
+
+    // how kinds look until they are known, fixed at the start of each game
+    Flavours: func()
+    begin
+        local s := self.gS;
+        local pn := :R(8);
+        local wn := :R(10);
+        local cat;
+        s.known := Array(Length(kHvKinds), true);
+        s.look := Array(Length(kHvKinds), 0);
+        for i := 0 to Length(kHvKinds) - 1 do
+        begin
+            cat := kHvKinds[i].cat;
+            if cat >= 11 and cat <= 13 then s.known[i] := nil;
+            if cat = 11 then
+            begin
+                s.look[i] := pn;
+                pn := pn + 1;
+            end;
+            if cat = 12 then s.look[i] := Random(0, 4095);
+            if cat = 13 then
+            begin
+                s.look[i] := wn mod 10;
+                wn := wn + 3;
+            end;
+        end;
+        // everyone in Candlewick knows these
+        s.known[kHvKMending] := true;
+        s.known[kHvKBell] := true;
+        s.known[kHvKNaming] := true;
+    end,
+
+    ItemPic: func(it)
+    begin
+        local q := kHvKinds[it.k];
+        if q.cat = 11 then return kHvPicPotion + self.gS.look[it.k] mod 8;
+        return q.pic;
+    end,
+
+    ItemName: func(it)
+    begin
+        local s := self.gS;
+        local q := kHvKinds[it.k];
+        local cat := q.cat;
+        local many := "";
+        local t, v;
+        if it.n > 1 then many := "s";
+        if cat = 15 then return it.n && "gold";
+        v := s.look[it.k];
+        if cat = 11 then
+        begin
+            if s.known[it.k] then t := "Potion" & many && "of" && q.name
+            else t := kHvPotKinds[(v div 8) mod 3] & kHvPotLooks[v mod 8] && "Potion" & many;
+        end
+        else if cat = 12 then
+        begin
+            if s.known[it.k] then t := "Scroll" & many && "of" && q.name
+            else t := "Scroll" & many && "titled '" & kHvScrWords[v mod 16] & kHvScrWords[(v div 16) mod 16]
+                      && kHvScrWords[v div 256] & "'";
+        end
+        else if cat = 13 then
+        begin
+            if s.known[it.k] then
+            begin
+                t := "Wand of" && q.name;
+                if it.id then t := t && "(" & it.ch && "charges)";
+            end
+            else t := kHvWoods[v] && "Wand";
+        end
+        else
+        begin
+            t := q.name;
+            if it.n > 1 then
+            begin
+                if cat = 17 then t := "Flasks of Lamp Oil"
+                else if it.k = kHvKLoaf then t := "Travel Loaves"
+                else if it.k = kHvKTorch then t := "Pitch Torches"
+                else if it.k <> kHvKShot then t := t & "s";
+            end;
+            if it.id then
+            begin
+                if it.ego > 0 then t := t && kHvEgos[it.ego].name;
+                if cat <= 1 then t := t && "(" & :Signed(it.th) & "," & :Signed(it.td) & ")";
+                if cat >= 2 and cat <= 6 then t := t && "{" & q.a & "," & :Signed(it.ac) & "}";
+                if it.cur then t := t && "- cursed";
+            end;
+            if cat = 9 and q.b > 0 then t := t && "(" & it.ch && "turns)";
+        end;
+        if it.n > 1 then t := it.n && t;
+        return t;
+    end,
+
+    ItemInfo: func(it)
+    begin
+        local q := kHvKinds[it.k];
+        local cat := q.cat;
+        local t;
+        if cat = 0 then
+        begin
+            t := q.a & "d" & q.b && "damage";
+            if q.c > 0 then t := t & ", good for digging";
+            return t;
+        end;
+        if cat = 1 then
+        begin
+            if q.b = 1 then return "multiplies arrow damage by" && q.a;
+            return "multiplies stone damage by" && q.a;
+        end;
+        if cat <= 6 then return "protects by" && q.a;
+        if cat = 9 then return "lights" && q.a && "steps around you";
+        if cat = 10 then return q.a & "d" & q.b && "damage";
+        if cat = 16 then return "worth good money in town";
+        return "";
+    end,
+
+    ItemValue: func(it)
+    begin
+        local v := kHvKinds[it.k].cost;
+        if not self.gS.known[it.k] then return 8;
+        if it.id then
+        begin
+            v := v + (it.th + it.td + it.ac) * 60 + kHvEgos[it.ego].cost;
+            if it.cur then v := 0;
+        end;
+        return Max(v, 0);
+    end,
+
+    Weight: func()
+    begin
+        local w := 0;
+        foreach it in self.gS.pack do w := w + kHvKinds[it.k].wt * it.n;
+        foreach it in self.gS.worn do if it then w := w + kHvKinds[it.k].wt;
+        return w;
+    end,
+
+    SameStack: func(a, b)
+    begin
+        local cat;
+        if a.k <> b.k then return nil;
+        cat := kHvKinds[a.k].cat;
+        if cat < 10 and a.k <> kHvKTorch then return nil;
+        if cat = 13 then return nil;
+        return a.th = b.th and a.td = b.td and a.ch = b.ch;
+    end,
+
+    // adds to the pack; nil when there is no room
+    Give: func(it)
+    begin
+        local pack := self.gS.pack;
+        local at, key;
+        foreach have in pack do
+            if :SameStack(have, it) then
+            begin
+                have.n := have.n + it.n;
+                :Recalc();
+                return true;
+            end;
+        if Length(pack) >= kHvMaxPack then return nil;
+        // keep the pack ordered by category
+        key := kHvKinds[it.k].cat * 1000 + it.k;
+        AddArraySlot(pack, it);
+        at := Length(pack) - 1;
+        while at > 0 and kHvKinds[pack[at - 1].k].cat * 1000 + pack[at - 1].k > key do
+        begin
+            pack[at] := pack[at - 1];
+            at := at - 1;
+        end;
+        pack[at] := it;
+        :Recalc();
+        return true;
+    end,
+
+    TakeOne: func(i) :TakeSome(i, 1),
+
+    TakeSome: func(i, n)
+    begin
+        local pack := self.gS.pack;
+        pack[i].n := pack[i].n - n;
+        if pack[i].n < 1 then ArrayRemoveCount(pack, i, 1);
+        :Recalc();
+    end,
+
+    // the number of the item on the floor there, or nil
+    ItemAt: func(x, y)
+    begin
+        local things := self.gS.things;
+        for i := 0 to Length(things) - 1 do
+            if things[i].x = x and things[i].y = y then return i;
+        return nil;
+    end,
+
+    // puts an item on the floor at or near a cell; nil if there's no room
+    DropItem: func(it, x, y)
+    begin
+        local nx, ny, r, f;
+        for n := 0 to 60 do
+        begin
+            r := n div 12;
+            nx := x;
+            ny := y;
+            if n > 0 then
+            begin
+                nx := x + :R(r * 2 + 3) - r - 1;
+                ny := y + :R(r * 2 + 3) - r - 1;
+            end;
+            if :Inside(nx, ny) then
+            begin
+                f := :What(ny * 96 + nx);
+                if (f = 0 or (f >= 30 and f <= 32)) and :ItemAt(nx, ny) = nil then
+                begin
+                    it.x := nx;
+                    it.y := ny;
+                    AddArraySlot(self.gS.things, it);
+                    return true;
+                end;
+            end;
+        end;
+        return nil;
+    end,
+
+    // is a ring or amulet with this power worn?
+    Wears: func(eff)
+    begin
+        local w := self.gS.worn;
+        if w[7] and kHvKinds[w[7].k].eff = eff then return true;
+        if w[8] and kHvKinds[w[8].k].eff = eff then return true;
+        return nil;
+    end,
+
+    WearsEgo: func(e)
+    begin
+        foreach it in self.gS.worn do if it and it.ego = e then return true;
+        return nil;
+    end,
+
+    // works out everything that depends on gear, stats and conditions
+    Recalc: func()
+    begin
+        local s := self.gS;
+        local cl := :Calling();
+        local might := :Bonus(0);
+        local grace := :Bonus(3);
+        local w := s.worn;
+        local light := 1;
+        local heavy := 0;
+        local q, m;
+        s.ac := 2 + grace;
+        s.spd := 10;
+        for i := 2 to 6 do
+            if w[i] then s.ac := s.ac + kHvKinds[w[i].k].a + w[i].ac;
+        if :Wears('ward) then s.ac := s.ac + 8;
+        if :Wears('might) then might := might + 3;
+        if :Wears('speed) then s.spd := s.spd + 4;
+        s.nofire := s.folk = 4 or :Wears('nofire) or :WearsEgo(4);
+        s.nocold := :Wears('nocold) or :WearsEgo(5);
+        s.nopoison := :Wears('nopoison);
+        s.seeing := :Wears('seeing) or :WearsEgo(7);
+        s.freeact := :Wears('freeact);
+        s.regen := :Wears('regen);
+        s.slowfood := :Wears('slowfood);
+        if :WearsEgo(6) then s.spd := s.spd + 3;
+        if :WearsEgo(8) then might := might + 2;
+        if s.prot > 0 then s.ac := s.ac + 18;
+        if s.haste > 0 then s.spd := s.spd + 8;
+        if w[9] then
+        begin
+            q := kHvKinds[w[9].k];
+            if q.b = 0 or w[9].ch > 0 then light := q.a;
+        end;
+        if light <> s.light then
+        begin
+            s.light := light;
+            self.gStale := true;
+        end;
+        // burden
+        s.wtmax := 900 + might * 110;
+        s.wt := :Weight();
+        if s.wt > s.wtmax then s.spd := s.spd - 1 - (s.wt - s.wtmax) div 150;
+        if s.food < 400 then s.spd := s.spd - 1;
+        s.spd := :Clamp(s.spd, 3, 30);
+        // fighting
+        s.mel := cl.mel + cl.melg * s.lv + grace * 3;
+        s.shoot := cl.bow + cl.bowg * s.lv + grace * 3;
+        s.dev := cl.dev + cl.devg * s.lv + :Bonus(1) * 3;
+        s.tdam := might;
+        s.dig := s.stat[0] + might * 2;
+        if s.folk = 3 then s.dig := s.dig + 25;
+        if w[0] then
+        begin
+            s.mel := s.mel + w[0].th * 3;
+            s.tdam := s.tdam + w[0].td;
+            heavy := kHvKinds[w[0].k].wt div 80;
+            s.dig := s.dig + kHvKinds[w[0].k].c * 18;
+        end;
+        if s.hero > 0 then s.mel := s.mel + 25;
+        s.blows := :Clamp(1 + Max(might + grace + cl.bl + s.lv * cl.bl div 9 - heavy, 0) div 4, 1, 5);
+        // mana
+        s.mmp := 0;
+        if cl.realm > 0 and s.lv > cl.mlag then
+        begin
+            m := :Clamp(:Bonus(cl.realm), 0, 10);
+            s.mmp := (s.lv - cl.mlag) * (2 + m) div 2 + 2 + m;
+        end;
+        s.mp := Min(s.mp, s.mmp);
+        nil;
+    end,
+
+    // ---------------- levels ----------------
+
+    // a fresh map of solid rock
+    ClearLevel: func()
+    begin
+        local s := self.gS;
+        if not self.gRock then
+        begin
+            self.gRock := Clone(kHvBlank);
+            for i := 0 to 5375 do StuffByte(self.gRock, i, 1);
+        end;
+        s.map := Clone(self.gRock);
+        self.gWho := Clone(kHvBlank);
+        s.mons := Array(0, nil);
+        s.things := Array(0, nil);
+        s.rooms := Array(0, nil);
+        self.gStale := true;
+    end,
+
+    GenTown: func()
+    begin
+        local s := self.gS;
+        local map, f, bx, bt;
+        :ClearLevel();
+        map := s.map;
+        for y := 0 to 16 do
+            for x := 0 to 23 do
+            begin
+                f := 30;
+                if :R(7) = 0 then f := 31;
+                if (y > 14 or x < 2) and :R(3) = 0 then f := 33;
+                if x = 0 or y = 0 or x = 23 or y = 16 then f := 33;
+                if y = 8 and x > 1 and x < 23 then f := 32;
+                StuffByte(map, y * 96 + x, f);
+            end;
+        for i := 0 to 5 do
+        begin
+            bx := 2 + (i mod 3) * 7;
+            bt := 2;
+            if i > 2 then bt := 11;
+            for x := bx to bx + 4 do
+            begin
+                StuffByte(map, bt * 96 + x, 35);
+                StuffByte(map, bt * 96 + 96 + x, 35);
+                StuffByte(map, bt * 96 + 192 + x, 36);
+            end;
+            StuffByte(map, (bt + 2) * 96 + bx + 2, 40 + i);
+            if i < 3 then
+            begin
+                for y := 5 to 7 do StuffByte(map, y * 96 + bx + 2, 32);
+            end
+            else
+            begin
+                for y := 9 to 14 do StuffByte(map, y * 96 + bx - 1, 32);
+                for x := bx to bx + 2 do StuffByte(map, 14 * 96 + x, 32);
+            end;
+        end;
+        for y := 5 to 6 do
+            for x := 13 to 15 do StuffByte(map, y * 96 + x, 34);
+        StuffByte(map, 8 * 96 + 22, 10);
+        for y := 0 to 16 do
+            for x := 0 to 23 do
+                StuffByte(map, y * 96 + x, ExtractByte(map, y * 96 + x) + 192);
+        s.x := 20;
+        s.y := 8;
+        nil;
+    end,
+
+    // While a level is made, "zone" says what each cell belongs to:
+    // 0 rock, 1 the open part of a room, 2 its edge, 3 a vault's wall, 4 its inside
+    DigRoom: func(gx, gy, d, zone)
+    begin
+        local s := self.gS;
+        local map := s.map;
+        local w := 5 + :R(9);
+        local h := 4 + :R(7);
+        local kind := 0;
+        local r := :R(100);
+        local lit := 0;
+        local x0, y0, c, f, a, b;
+        if r < 14 then kind := 1
+        else if r < 28 then kind := 2
+        else if r < 38 then kind := 3
+        else if r < 55 then kind := 4;
+        if kind = 3 then
+        begin
+            w := 11;
+            h := 9;
+        end;
+        x0 := gx * 16 + 1 + :R(14 - w);
+        y0 := gy * 18 + 2 + :R(14 - h);
+        if :R(24) >= d then lit := 128;
+        for y := y0 - 1 to y0 + h do
+        begin
+            c := y * 96 + x0 - 1;
+            for x := x0 - 1 to x0 + w do
+            begin
+                f := 1;
+                if x >= x0 and x < x0 + w and y >= y0 and y < y0 + h then
+                begin
+                    f := 0;
+                    a := 2 * (x - x0) - w + 1;          // twice the distance from the middle
+                    b := 2 * (y - y0) - h + 1;
+                    if kind = 1 then                    // pillars
+                    begin
+                        if (x - x0) mod 3 = 1 and (y - y0) mod 3 = 1 and x < x0 + w - 1 and y < y0 + h - 1 then f := 1;
+                    end
+                    else if kind = 2 then               // a cross
+                    begin
+                        if 2 * Abs(a) > w and 2 * Abs(b) > h then f := 1;
+                    end
+                    else if kind = 4 then               // a cave
+                        if (a * a * h * h + b * b * w * w) * 20 > 21 * w * w * h * h then f := 1;
+                end;
+                StuffByte(map, c, f + lit);
+                if f = 0 then StuffByte(zone, c, 1) else StuffByte(zone, c, 2);
+                c := c + 1;
+            end;
+        end;
+        if kind = 3 then
+        begin
+            for y := y0 + 2 to y0 + 6 do
+                for x := x0 + 2 to x0 + 8 do
+                begin
+                    c := y * 96 + x;
+                    if x = x0 + 2 or x = x0 + 8 or y = y0 + 2 or y = y0 + 6 then
+                    begin
+                        StuffByte(map, c, 1 + lit);
+                        StuffByte(zone, c, 3);
+                    end
+                    else StuffByte(zone, c, 4);
+                end;
+            f := 8;
+            if :R(3) = 0 then f := 7;
+            c := (y0 + 2 + 4 * :R(2)) * 96 + x0 + 5;
+            StuffByte(map, c, f + lit);
+        end;
+        AddArraySlot(s.rooms, {x: x0, y: y0, w: w, h: h, kind: kind});
+    end,
+
+    // a floor cell in the open part of a room
+    RoomSpot: func(i)
+    begin
+        local r := self.gS.rooms[i];
+        local x, y;
+        for n := 1 to 200 do
+        begin
+            x := :R(r.w);
+            y := :R(r.h);
+            if not (r.kind = 3 and x > 1 and x < 9 and y > 1 and y < 7)
+               and :What((r.y + y) * 96 + r.x + x) = 0 then
+                return (r.y + y) * 96 + r.x + x;
+        end;
+        return r.y * 96 + r.x;
+    end,
+
+    // digs from one room to another; notes in "gates" where it enters rooms
+    Tunnel: func(a, b, zone, gates)
+    begin
+        local s := self.gS;
+        local c := :RoomSpot(a);
+        local goal := :RoomSpot(b);
+        local x := c mod 96;
+        local y := c div 96;
+        local tx := goal mod 96;
+        local ty := goal div 96;
+        local level := :R(2) = 1;
+        local f, z;
+        while x <> tx or y <> ty do
+        begin
+            if :R(9) = 0 then level := not level;
+            if x = tx then level := nil;
+            if y = ty then level := true;
+            if level then
+            begin
+                if x < tx then x := x + 1 else x := x - 1;
+            end
+            else
+            begin
+                if y < ty then y := y + 1 else y := y - 1;
+            end;
+            c := y * 96 + x;
+            f := :What(c);
+            if kHvSolid[f] and f <> 8 and f <> 7 then
+            begin
+                z := ExtractByte(zone, c);
+                f := 0;
+                if z = 2 then AddArraySlot(gates, c);
+                if z = 0 and :R(90) = 0 then f := 4;
+                :PutIn(c, f);
+            end;
+        end;
+    end,
+
+    // an empty floor cell somewhere
+    FreeSpot: func()
+    begin
+        local s := self.gS;
+        local c;
+        for n := 1 to 400 do
+        begin
+            c := :RoomSpot(:R(Length(s.rooms)));
+            if ExtractByte(self.gWho, c) = 0 and c <> s.y * 96 + s.x and :What(c) = 0
+               and :ItemAt(c mod 96, c div 96) = nil then return c;
+        end;
+        return :RoomSpot(0);
+    end,
+
+    // how: 1 came down stairs, 2 came up, 0 neither
+    GenMine: func(d, how)
+    begin
+        local s := self.gS;
+        local zone := Clone(kHvBlank);
+        local gates := Array(0, nil);
+        local n, r, c, x, y, ax, ay, j, t;
+        :ClearLevel();
+        for gy := 0 to 2 do
+            for gx := 0 to 5 do
+                if :R(100) < 72 then :DigRoom(gx, gy, d, zone);
+        while Length(s.rooms) < 4 do
+        begin
+            :ClearLevel();
+            zone := Clone(kHvBlank);
+            :DigRoom(0, 0, d, zone);
+            :DigRoom(2, 1, d, zone);
+            :DigRoom(4, 0, d, zone);
+            :DigRoom(5, 2, d, zone);
+        end;
+        n := Length(s.rooms);
+        // shuffle, then join every room to the next so that all can be reached
+        for i := n - 1 to 1 by -1 do
+            if :R(3) = 0 then
+            begin
+                j := :R(i + 1);
+                t := s.rooms[i];
+                s.rooms[i] := s.rooms[j];
+                s.rooms[j] := t;
+            end;
+        for i := 0 to n - 2 do :Tunnel(i, i + 1, zone, gates);
+        for i := 1 to 2 + :R(3) do :Tunnel(:R(n), :R(n), zone, gates);
+        // doors where tunnels meet rooms
+        foreach g in gates do
+            if :What(g) = 0
+               and ((kHvRock[:What(g - 1)] and kHvRock[:What(g + 1)])
+                    or (kHvRock[:What(g - 96)] and kHvRock[:What(g + 96)])) then
+            begin
+                r := :R(100);
+                if r < 30 then :PutIn(g, 5)
+                else if r < 40 then :PutIn(g, 6)
+                else if r < 47 then :PutIn(g, 7)
+                else if r < 54 then :PutIn(g, 8);
+            end;
+        // mineral veins
+        for i := 1 to 5 do
+        begin
+            x := 5 + :R(86);
+            y := 5 + :R(46);
+            ax := :R(3) - 1;
+            ay := :R(3) - 1;
+            j := 70;
+            while j > 0 do
+            begin
+                j := j - 1;
+                x := x + ax;
+                y := y + ay;
+                if :R(4) = 0 then x := x + :R(3) - 1;
+                if :R(4) = 0 then y := y + :R(3) - 1;
+                if :R(12) = 0 then
+                begin
+                    ax := :R(3) - 1;
+                    ay := :R(3) - 1;
+                end;
+                if not :Inside(x, y) then j := 0
+                else if :What(y * 96 + x) = 1 then
+                begin
+                    if :R(14) = 0 then :PutIn(y * 96 + x, 3) else :PutIn(y * 96 + x, 2);
+                end;
+            end;
+        end;
+        for i := 0 to 95 do
+        begin
+            StuffByte(s.map, i, 9);
+            StuffByte(s.map, 55 * 96 + i, 9);
+        end;
+        for i := 0 to 55 do
+        begin
+            StuffByte(s.map, i * 96, 9);
+            StuffByte(s.map, i * 96 + 95, 9);
+        end;
+        // stairs
+        s.x := -1;
+        s.y := -1;
+        c := :FreeSpot();
+        if how = 1 then :PutIn(c, 11)
+        else if how = 2 and d < kHvBottom then :PutIn(c, 10);
+        s.x := c mod 96;
+        s.y := c div 96;
+        if d < kHvBottom then
+            for i := 1 to 2 + :R(2) do :PutIn(:FreeSpot(), 10);
+        for i := 1 to 2 do :PutIn(:FreeSpot(), 11);
+        // traps, treasure, tenants
+        for i := 1 to 1 + :R(4) + d div 4 do
+        begin
+            t := :R(5);
+            if t = 4 and d >= kHvBottom - 1 then t := 0;
+            :PutIn(:FreeSpot(), 22 + t);
+        end;
+        for i := 1 to 7 + :R(5) do
+        begin
+            c := :FreeSpot();
+            :DropItem(:RandomItem(d, 0), c mod 96, c div 96);
+        end;
+        for i := 1 to 4 + :R(4) do
+        begin
+            c := :FreeSpot();
+            :DropItem(:SomeGold(d), c mod 96, c div 96);
+        end;
+        foreach v in s.rooms do
+            if v.kind = 3 then
+            begin
+                for k := 1 to 3 do
+                begin
+                    x := v.x + 3 + :R(5);
+                    y := v.y + 3 + :R(3);
+                    if :ItemAt(x, y) = nil then :DropItem(:RandomItem(d + 4, 1), x, y);
+                end;
+                :PlaceMon(:PickMon(d + 2), v.x + 5, v.y + 4, true);
+            end;
+        for i := 1 to 9 + :R(5) + d div 4 do :SpawnAway(d, 9);
+        if d = kHvBottom and not s.won then
+        begin
+            j := 60;
+            while j > 0 do
+            begin
+                j := j - 1;
+                c := :FreeSpot();
+                if j = 0 or :Dist(c mod 96, c div 96, s.x, s.y) > 25 then
+                begin
+                    :PlaceMon(kHvMUmmoth, c mod 96, c div 96, true);
+                    j := 0;
+                end;
+            end;
+        end;
+        nil;
+    end,
+
+    // ---------------- sight ----------------
+
+    // What the delver can see from here.  gLos and gVis cover the 15 x 13 cells
+    // around the place where this was last worked out:
+    //   gLos  0 out of sight, 1 in sight but solid, 2 in sight and open
+    //   gVis  true if there is also light to see it by
+    LookOut: func()
+    begin
+        local s := self.gS;
+        local map := s.map;
+        local los := self.gLos;
+        local vis := self.gVis;
+        local here := s.y * 96 + s.x;
+        local near := (2 * s.light + 1) * (2 * s.light + 1) - 1;
+        local blind := s.blind > 0;
+        local cell := kHvSightCell;                 // locals are quicker to reach
+        local via := kHvSightVia;
+        local alt := kHvSightAlt;
+        local step := kHvSightStep;
+        local opaque := kHvOpaque;
+        local i, b, v, c;
+        self.gStale := nil;
+        self.gLookX := s.x;
+        self.gLookY := s.y;
+        if s.depth = 0 then return nil;
+        los[97] := 2;
+        vis[97] := true;
+        :See(here);
+        for k := 0 to 193 do
+        begin
+            i := cell[k];
+            v := los[via[k]];
+            if v = 2 or los[alt[k]] = 2 then
+            begin
+                c := here + step[k];
+                b := ExtractByte(map, c);
+                if opaque[Band(b, 63)] then v := 1
+                else if v < 2 then v := 0;
+            end
+            else v := 0;
+            los[i] := v;
+            if v > 0 and (k < near or b > 127) and not blind then
+            begin
+                vis[i] := true;
+                if Band(b, 64) = 0 then StuffByte(map, c, b + 64);
+            end
+            else vis[i] := nil;
+        end;
+        nil;
+    end,
+
+    CanSee: func(x, y)
+    begin
+        x := x - self.gLookX + 7;
+        y := y - self.gLookY + 6;
+        if x < 0 or y < 0 or x > 14 or y > 12 then return nil;
+        return self.gVis[y * 15 + x];
+    end,
+
+    InSight: func(x, y)
+    begin
+        x := x - self.gLookX + 7;
+        y := y - self.gLookY + 6;
+        if x < 0 or y < 0 or x > 14 or y > 12 then return nil;
+        return self.gLos[y * 15 + x] > 0;
+    end,
+
+    // The cells a shot from the delver crosses, up to maxlen of them, stopping
+    // at rock.  A place in sight is reached the way light reaches it, so that
+    // whatever can be seen can be hit.
+    Shot: func(tx, ty, maxlen)
+    begin
+        local s := self.gS;
+        local n := :Dist(s.x, s.y, tx, ty);
+        local out := Array(0, nil);
+        local back, i, k, x, y;
+        if n = 0 then return out;
+        if :InSight(tx, ty) and n <= maxlen and self.gLookX = s.x and self.gLookY = s.y then
+        begin
+            i := (ty - s.y + 6) * 15 + tx - s.x + 7;
+            back := Array(0, nil);
+            while i <> 97 do
+            begin
+                if self.gLos[i] = 2 then
+                    AddArraySlot(back, (s.y + i div 15 - 6) * 96 + s.x + i mod 15 - 7);
+                k := 0;
+                while kHvSightCell[k] <> i do k := k + 1;
+                i := kHvSightVia[k];
+            end;
+            for j := Length(back) - 1 to 0 by -1 do AddArraySlot(out, back[j]);
+            return out;
+        end;
+        return :Ray(s.x, s.y, tx, ty, maxlen);
+    end,
+
+    // the same in a plain straight line between any two places
+    Ray: func(x0, y0, x1, y1, maxlen)
+    begin
+        local n := :Dist(x0, y0, x1, y1);
+        local out := Array(0, nil);
+        local x, y;
+        if n = 0 then return out;
+        for i := 1 to maxlen do
+        begin
+            x := (x0 * 2 * n + (x1 - x0) * i * 2 + n) div (2 * n);
+            y := (y0 * 2 * n + (y1 - y0) * i * 2 + n) div (2 * n);
+            if not :Inside(x, y) then return out;
+            if kHvOpaque[:What(y * 96 + x)] then return out;
+            AddArraySlot(out, y * 96 + x);
+        end;
+        return out;
+    end,
+
+    // ---------------- finding the way ----------------
+
+    // steps to the delver, plus one, so that creatures can follow round corners
+    FlowMap: func()
+    begin
+        local s := self.gS;
+        local flow := Clone(kHvBlank);
+        local queue := self.gQueue;
+        local head := 0;
+        local tail := 1;
+        local c, q, d, f;
+        self.gFlow := flow;
+        queue[0] := s.y * 96 + s.x;
+        StuffByte(flow, queue[0], 1);
+        while head < tail do
+        begin
+            c := queue[head];
+            head := head + 1;
+            d := ExtractByte(flow, c);
+            if d < 15 then
+                foreach step in kHvStep do
+                begin
+                    q := c + step;
+                    if ExtractByte(flow, q) = 0 then
+                    begin
+                        f := :What(q);
+                        if f = 5 or not kHvSolid[f] then
+                        begin
+                            StuffByte(flow, q, d + 1);
+                            if tail < 3000 then
+                            begin
+                                queue[tail] := q;
+                                tail := tail + 1;
+                            end;
+                        end;
+                    end;
+                end;
+        end;
+        nil;
+    end,
+
+    // The cells to cross on the way to a place already seen, or nil.
+    // With goal nil: to the nearest place worth exploring.
+    FindPath: func(goal)
+    begin
+        local s := self.gS;
+        local map := s.map;
+        local from := Clone(kHvBlank);          // the direction each cell was reached by, plus one
+        local queue := self.gQueue;
+        local start := s.y * 96 + s.x;
+        local head := 0;
+        local tail := 1;
+        local found, c, q, b, f, want, back, path, room;
+        if not goal then
+        begin
+            // items we can still carry
+            want := Clone(kHvBlank);
+            room := Length(s.pack) < kHvMaxPack;
+            foreach it in s.things do
+                if (room or kHvKinds[it.k].cat = 15) and not it.left then
+                    StuffByte(want, it.y * 96 + it.x, 1);
+        end;
+        queue[0] := start;
+        StuffByte(from, start, 9);
+        while head < tail and not found do
+        begin
+            c := queue[head];
+            head := head + 1;
+            foreach k in kHvWalkOrder do
+                if not found then
+                begin
+                    q := c + kHvStep[k];
+                    b := ExtractByte(map, q);
+                    if Band(b, 64) = 0 then
+                    begin
+                        if not goal and c <> start then found := c;
+                    end
+                    else if ExtractByte(from, q) = 0 then
+                    begin
+                        f := Band(b, 63);
+                        if (f = 5 or f = 8 or not kHvSolid[f]) and (f < 12 or f > 16)
+                           and (f < 40 or q = goal) then
+                        begin
+                            StuffByte(from, q, k + 1);
+                            if q = goal or (want and ExtractByte(want, q) = 1) then found := q;
+                            if tail < 3000 then
+                            begin
+                                queue[tail] := q;
+                                tail := tail + 1;
+                            end;
+                        end;
+                    end;
+                end;
+        end;
+        if not found then return nil;
+        back := Array(0, nil);
+        c := found;
+        while c <> start do
+        begin
+            AddArraySlot(back, c);
+            c := c - kHvStep[ExtractByte(from, c) - 1];
+        end;
+        path := Array(0, nil);
+        for i := Length(back) - 1 to 0 by -1 do AddArraySlot(path, back[i]);
+        return path;
+    end,
+

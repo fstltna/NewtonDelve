@@ -1,0 +1,861 @@
+    // ---------------- buttons and taps ----------------
+
+    Command: func(cmd)
+    begin
+        local s := self.gS;
+        local aim := self.gAim;
+        local f;
+        if self.gTask then return :StopTask();
+        if cmd = 'hall then return :ShowHall();
+        if cmd = 'newGame then
+        begin
+            if :Live() then
+                return :Ask("Give up on" && s.name && "and start a new delver?", "Start new", 'ListFolk);
+            return :ListFolk();
+        end;
+        if not s then return :SetStatus("Tap New to begin");
+        if cmd = 'journal then return :ShowPages("Journal, newest first", :JournalPages());
+        if cmd = 'me then return :ShowPages(s.name, :PersonPages());
+        if not :Live() then return :SetStatus("Tap New to begin again");
+        if aim then
+        begin
+            // the same button again takes the marked target
+            f := aim.act.src = 'fire;
+            if aim.need = 'target and Length(aim.list) > 0
+               and ((f and cmd = 'fire) or (not f and cmd = 'cast)) then
+                return :AimDone(aim.list[aim.at].x, aim.list[aim.at].y);
+            :CancelAim();
+            if not :Live() or aim.act.fresh then return nil;
+        end;
+        self.gDisturb := nil;
+        if cmd = 'explore then return :Explore();
+        if cmd = 'rest then return :Rest();
+        if cmd = 'stairs then return :Stairs();
+        if cmd = 'search then
+        begin
+            f := :SearchHere();
+            for i := 1 to 3 do
+                if not f and :R(100) < 40 + s.srch * 2 then f := :SearchHere();
+            if not f then :Say("You find nothing unusual.");
+            return :Done();
+        end;
+        if cmd = 'pack then return :ListPack();
+        if cmd = 'worn then return :ListWorn();
+        if cmd = 'cast then return :ListSpells();
+        if cmd = 'fire then
+        begin
+            if not s.worn[1] then return :Tell("You have no bow or sling ready.");
+            if :AmmoSlot() = nil then return :Tell("You have nothing to shoot with it.");
+            return :AimAt('target, {src: 'fire});
+        end;
+        if cmd = 'dig then
+        begin
+            if s.depth = 0 then return :Tell("The people of Candlewick would mind.");
+            return :AimAt('side, {src: 'dig});
+        end;
+        if cmd = 'look then return :ListView();
+        if cmd = 'map then return :ShowMap();
+        nil;
+    end,
+
+    CanvasTap: func(v, key, gx, gy)
+    begin
+        local s := self.gS;
+        local box, x, y;
+        if key <> 'board then return nil;
+        if self.gTask then return :StopTask();
+        if not :Live() then return :SetStatus("Tap New to begin");
+        box := v:GlobalBox();
+        x := :CamX() + :Clamp((gx - box.left - 2) div 20, 0, 14);
+        y := :CamY() + :Clamp((gy - box.top - 2) div 20, 0, 12);
+        if self.gAim then return :AimDone(x, y);
+        :GoTo(x, y);
+    end,
+
+    // a tap on a cell: wait, fight, step or walk there
+    GoTo: func(x, y)
+    begin
+        local s := self.gS;
+        local m := :MonAt(x, y);
+        local path;
+        self.gDisturb := nil;
+        if x = s.x and y = s.y then
+        begin
+            :PickUp();
+            return :Done();
+        end;
+        if m and :MonShown(m) and :Dist(x, y, s.x, s.y) > 1 then
+            return :Tell(kHvMons[m.t].name & ":" && kHvMons[m.t].txt);
+        if :Dist(x, y, s.x, s.y) = 1 then
+        begin
+            if :StepBy(x - s.x, y - s.y) then :EndTurn();
+            return :After();
+        end;
+        if not :IsSeen(y * 96 + x) then return :Tell("You have not been there yet. Try Explore.");
+        path := :FindPath(y * 96 + x);
+        if not path then return :Tell("You know no way to get there.");
+        :BeginTask({kind: 'walk, path: path, at: 0, tries: 0});
+    end,
+
+    Explore: func()
+    begin
+        local s := self.gS;
+        if s.depth = 0 then
+            return :Tell("You know every stone of Candlewick already. The mine is to the east.");
+        foreach m in s.mons do
+            if m.slp = 0 and :CanSee(m.x, m.y) then
+                return :Tell("Not with" && :MonThe(m) && "watching.");
+        :BeginTask({kind: 'explore, path: [], at: 0, tries: 0});
+    end,
+
+    Rested: func()
+    begin
+        local s := self.gS;
+        return s.hp >= s.mhp and s.mp >= s.mmp and s.poison + s.conf + s.blind = 0;
+    end,
+
+    Rest: func()
+    begin
+        local s := self.gS;
+        if :Rested() then return :Tell("You are as rested as you will ever be.");
+        foreach m in s.mons do
+            if m.slp = 0 and :CanSee(m.x, m.y) then return :Tell("This is no time to sleep.");
+        s.resting := true;
+        :BeginTask({kind: 'rest, path: nil, at: 0, tries: 0});
+    end,
+
+    Stairs: func()
+    begin
+        local s := self.gS;
+        local f := :What(s.y * 96 + s.x);
+        local i, path;
+        if f = 10 or f = 11 then
+        begin
+            if f = 10 then :Travel(s.depth + 1, 1) else :Travel(s.depth - 1, 2);
+            return :After();
+        end;
+        // walk to stairs you know about
+        i := 0;
+        while i < 5376 and not path do
+        begin
+            f := ExtractByte(s.map, i);
+            if Band(f, 127) = 74 then path := :FindPath(i);        // stairs down, seen
+            i := i + 1;
+        end;
+        if not path then return :Tell("There are no stairs here, and you have not seen any that lead down.");
+        :Say("You head for the stairs.");
+        :BeginTask({kind: 'walk, path: path, at: 0, tries: 0});
+    end,
+
+    // ---------------- things that take many turns ----------------
+    //
+    // gTask is {kind: 'walk, 'explore or 'rest, path, at, tries}.  A few turns
+    // are played at a time, so that the screen keeps up and a tap can stop it.
+
+    BeginTask: func(task)
+    begin
+        self.gTask := task;
+        self.gTaskNo := self.gTaskNo + 1;
+        self.gDisturb := nil;
+        :TaskGo(self.gTaskNo);
+    end,
+
+    StopTask: func()
+    begin
+        self.gTask := nil;
+        if self.gS then self.gS.resting := nil;
+        :After();
+    end,
+
+    TaskGo: func(no)
+    begin
+        local s := self.gS;
+        local t := self.gTask;
+        local n := 2;
+        if not self.views or not t or no <> self.gTaskNo then return nil;
+        if t.kind = 'rest then n := 25;
+        while n > 0 and self.gTask do
+        begin
+            n := n - 1;
+            if t.kind = 'rest then
+            begin
+                if s.poison > 0 then self.gDisturb := nil;
+                :EndTurn();
+                if self.gDisturb and s.poison > 0 and self.gShown = 0 and s.hp * 3 > s.mhp then self.gDisturb := nil;
+                t.at := t.at + 1;
+                if self.gDisturb or :Rested() or t.at > 600 then self.gTask := nil;
+            end
+            else if not :WalkOn(t) then self.gTask := nil;
+            if s.hp <= 0 then self.gTask := nil;
+        end;
+        if not self.gTask then return :StopTask();
+        :UpdateUI();
+        AddDelayedSend(self, 'TaskGo, [no], 1);
+        nil;
+    end,
+
+    // one step along the path; nil when it's time to stop
+    WalkOn: func(t)
+    begin
+        local s := self.gS;
+        local depth := s.depth;
+        local c, x, y, f, door;
+        if t.at >= Length(t.path) then
+        begin
+            if t.kind <> 'explore then return nil;
+            t.path := :FindPath(nil);
+            t.at := 0;
+            if not t.path then
+            begin
+                :Say("There is nothing left to explore that you can reach. Try Search near dead ends.");
+                return nil;
+            end;
+        end;
+        c := t.path[t.at];
+        x := c mod 96;
+        y := c div 96;
+        if :Dist(x, y, s.x, s.y) > 1 then return nil;
+        f := :What(c);
+        door := f = 5 or f = 8;
+        if not :StepBy(x - s.x, y - s.y) then return nil;
+        if door then self.gDisturb := nil;
+        :EndTurn();
+        if self.gDisturb or s.depth <> depth then return nil;
+        if s.x = x and s.y = y then
+        begin
+            t.at := t.at + 1;
+            t.tries := 0;
+        end
+        else t.tries := t.tries + 1;
+        return t.tries < 12;
+    end,
+
+    // everything that ends one of our moves goes through here
+    After: func()
+    begin
+        local s := self.gS;
+        if not s then return nil;
+        if self.gStale then :LookOut();
+        if s.hp <= 0 and not s.over then :Die()
+        else if self.gOuch then :Sound(kHvHurtSnd)
+        else if self.gHit then :Sound(kHvHitSnd);
+        self.gOuch := nil;
+        self.gHit := nil;
+        if self.gWonNow then
+        begin
+            self.gWonNow := nil;
+            :AddScore("put out the dark");
+            AddDelayedSend(self, 'ShowPages, ["Light returns", [kHvWinText]], 300);
+        end;
+        :UpdateUI();
+    end,
+
+    // ---------------- the end, and the hall ----------------
+
+    Score: func()
+    begin
+        local s := self.gS;
+        local n := s.xp div 10 + s.gold + s.deep * 200;
+        if s.won then n := n + 10000;
+        return n;
+    end,
+
+    AddScore: func(how)
+    begin
+        local s := self.gS;
+        if not self.gBest then self.gBest := Array(0, nil);
+        AddArraySlot(self.gBest, {score: :Score(), text: s.name & ", level" && s.lv && :Folk().name && :Calling().name & "," && how});
+        Sort(self.gBest, '|>|, 'score);
+        if Length(self.gBest) > 8 then SetLength(self.gBest, 8);
+        nil;
+    end,
+
+    Die: func()
+    begin
+        local s := self.gS;
+        s.over := true;
+        self.gTask := nil;
+        self.gAim := nil;
+        :Sound(kHvDoomSnd);
+        :AddScore("killed by" && s.killer && "on level" && s.depth);
+        :SavePrefs();
+        // let the screen settle before the window covers it
+        AddDelayedSend(self, 'ShowEnd, [], 600);
+        nil;
+    end,
+
+    ShowEnd: func()
+    begin
+        local s := self.gS;
+        if not s or not s.over then return nil;
+        :CloseList();
+        :ShowPages("Here lies" && s.name, [
+            :Folk().name && :Calling().name && "of level" && s.lv & "\n\nKilled by" && s.killer & "," && s.depth * 50
+            && "feet below the chapel\n\n" & s.kills && "creatures slain," && s.gold && "gold carried," && s.turn && "turns\n\nScore" && :Score()]);
+    end,
+
+    ShowHall: func()
+    begin
+        local t := "";
+        local n := 0;
+        if not self.gBest or Length(self.gBest) = 0 then
+            return :ShowPages("Hall of delvers", ["Nobody yet. The first page is yours."]);
+        foreach b in self.gBest do
+        begin
+            n := n + 1;
+            t := t & n & "." && b.score & ":" && b.text & "\n";
+            if n = 4 and Length(self.gBest) > 4 then t := t & "|";
+        end;
+        if n > 4 then
+        begin
+            n := StrPos(t, "|", 0);
+            return :ShowPages("Hall of delvers", [SubStr(t, 0, n), SubStr(t, n + 1, StrLen(t) - n - 1)]);
+        end;
+        :ShowPages("Hall of delvers", [t]);
+    end,
+
+    PersonPages: func()
+    begin
+        local s := self.gS;
+        local a := :Folk().name && :Calling().name & ", level" && s.lv & "\n\n";
+        local b;
+        for i := 0 to 4 do
+            a := a & kHvStatNames[i] && s.stat[i] && "(" & :Signed(:Bonus(i)) & ")\n";
+        a := a & "\nHealth" && s.hp && "of" && s.mhp & "\nMana" && s.mp && "of" && s.mmp & "\nExperience" && s.xp div 10;
+        if s.lv < kHvMaxLevel then a := a & ", next level at" && (:Need(s.lv) + 9) div 10;
+        b := "Armour" && s.ac & "\nSpeed" && :Signed(s.spd - 10) & "\nBlows" && s.blows && "each turn\nFighting" && s.mel & ", shooting" && s.shoot
+             & "\nWands" && s.dev & ", digging" && s.dig & "\nFinding things" && s.srch & "%, quiet" && s.stealth && "of 9\nCarrying"
+             && s.wt div 10 && "pounds, comfortable up to" && s.wtmax div 10 & "\nSlain" && s.kills & ", deepest level" && s.deep & ", turns" && s.turn & "\n";
+        if s.nofire then b := b & "\nResists fire";
+        if s.nocold then b := b & "\nResists cold";
+        if s.nopoison then b := b & "\nCannot be poisoned";
+        if s.freeact then b := b & "\nCannot be held";
+        if s.seeing then b := b & "\nSenses minds";
+        if s.regen then b := b & "\nHeals quickly";
+        return [a, b];
+    end,
+
+    JournalPages: func()
+    begin
+        local pages := Array(0, nil);
+        local t := "";
+        local rows := 0;
+        for i := Length(self.gLog) - 1 to 0 by -1 do
+        begin
+            t := t & :LogText(self.gLog[i]) & "\n";
+            // a message may take two or even three lines
+            rows := rows + 1 + StrLen(self.gLog[i][0]) div 44;
+            if rows > 10 then
+            begin
+                AddArraySlot(pages, t);
+                t := "";
+                rows := 0;
+            end;
+        end;
+        if StrLen(t) > 0 or Length(pages) = 0 then AddArraySlot(pages, t);
+        return pages;
+    end,
+
+    Ask: func(txt, yes, message)
+    begin
+        local base := self;
+        AsyncConfirm(txt, [{value: 'yes, text: yes}, {value: 'no, text: "Cancel"}],
+            func(v) if v = 'yes then base:Asked(message));
+    end,
+
+    Asked: func(message) if message = 'ListFolk then :ListFolk(),
+
+    ShowPages: func(title, pages)
+    begin
+        local slip;
+        if not self.views then return nil;           // the app has closed
+        if self.gTextSlip then self.gTextSlip:Close();
+        self.gSlipTitle := title;
+        self.gPages := pages;
+        self.gPageNo := 0;
+        slip := BuildContext(kHvTextSlip);
+        slip.hvBase := self;
+        slip:Open();
+        self.gTextSlip := slip;
+        nil;
+    end,
+
+    PageButton: func()
+    begin
+        if self.gPageNo < Length(self.gPages) - 1 then return "Next";
+        return "OK";
+    end,
+
+    NextPage: func(btn)
+    begin
+        if self.gPageNo >= Length(self.gPages) - 1 then
+        begin
+            if self.gTextSlip then self.gTextSlip:Close();
+            return nil;
+        end;
+        self.gPageNo := self.gPageNo + 1;
+        if self.gPageView then SetValue(self.gPageView, 'text, self.gPages[self.gPageNo]);
+        SetValue(btn, 'text, :PageButton());
+    end,
+
+    // ---------------- the map of the level ----------------
+
+    PlaceName: func()
+    begin
+        if self.gS.depth = 0 then return "Candlewick";
+        return "Level" && self.gS.depth;
+    end,
+
+    ShowMap: func()
+    begin
+        local slip;
+        if self.gMapSlip then return nil;
+        slip := BuildContext(kHvMapSlip);
+        slip.hvBase := self;
+        slip:Open();
+        self.gMapSlip := slip;
+        nil;
+    end,
+
+    MapTap: func(x, y)
+    begin
+        if self.gMapSlip then self.gMapSlip:Close();
+        if :Live() and not self.gTask and :Inside(x, y) then :GoTo(x, y);
+    end,
+
+    // 3 x 3 dots a cell; neighbors that look the same are drawn as one bar
+    DrawMap: func(v)
+    begin
+        local s := self.gS;
+        local map := s.map;
+        local walls := Array(0, nil);
+        local floors := Array(0, nil);
+        local downs := Array(0, nil);
+        local ups := Array(0, nil);
+        local c := 0;
+        local was, start, b, f, k, yy, top, left;
+        v:DrawShape(MakeRect(0, 0, 292, 172), kHvFrameStyle);
+        for y := 0 to 55 do
+        begin
+            was := 0;
+            yy := 2 + y * 3;
+            for x := 0 to 96 do
+            begin
+                k := 0;
+                if x < 96 then
+                begin
+                    b := ExtractByte(map, c);
+                    c := c + 1;
+                    if Band(b, 64) > 0 then
+                    begin
+                        f := Band(b, 63);
+                        k := 1;
+                        if kHvSolid[f] then
+                        begin
+                            k := 2;
+                            if f = 5 or f = 8 then k := 1;
+                        end;
+                        if f = 10 then AddArraySlot(downs, MakeRect(x * 3, yy - 2, x * 3 + 7, yy + 5));
+                        if f = 11 then AddArraySlot(ups, MakeRect(x * 3, yy - 2, x * 3 + 7, yy + 5));
+                    end;
+                end;
+                if k <> was then
+                begin
+                    if was = 1 then AddArraySlot(floors, MakeRect(2 + start * 3, yy, 2 + x * 3, yy + 3));
+                    if was = 2 then AddArraySlot(walls, MakeRect(2 + start * 3, yy, 2 + x * 3, yy + 3));
+                    was := k;
+                    start := x;
+                end;
+            end;
+        end;
+        :Paint(v, floors, kHvPaleStyle);
+        :Paint(v, walls, kHvGrayStyle);
+        :Paint(v, downs, kHvDarkStyle);
+        :Paint(v, ups, kHvWhiteStyle);
+        floors := Array(0, nil);
+        foreach it in s.things do
+            if :IsSeen(it.y * 96 + it.x) then
+                AddArraySlot(floors, MakeOval(1 + it.x * 3, 1 + it.y * 3, 6 + it.x * 3, 6 + it.y * 3));
+        :Paint(v, floors, kHvDarkStyle);
+        left := s.x * 3 - 3;
+        top := s.y * 3 - 3;
+        v:DrawShape(MakeOval(left, top, left + 13, top + 13), kHvThickLine);
+    end,
+
+    // ---------------- preferences, sound ----------------
+
+    ShowPrefs: func()
+    begin
+        local slip;
+        if self.gPrefsSlip then return nil;
+        slip := BuildContext(kHvPrefsSlip);
+        slip.hvBase := self;
+        slip:Open();
+        self.gPrefsSlip := slip;
+    end,
+
+    PrefsApply: func()
+    begin
+        if self.gSoundBox then
+            self.gSoundOff := not self.gSoundBox.viewValue;
+        self.gSoundBox := nil;
+        :SavePrefs();
+    end,
+
+    LoadPrefs: func()
+    begin
+        try
+        begin
+            local prefs := GetAppPrefs(kAppSymbol, Clone({game: nil}));
+            if prefs.best then self.gBest := DeepClone(prefs.best);
+            self.gSoundOff := prefs.soundOff;
+            if prefs.game then
+            begin
+                self.gS := DeepClone(prefs.game);
+                self.gShown := 0;
+                :MarkAll();
+                :LookOut();
+                :Notice();
+                if not self.gS.over then :Say("You pick up your lamp again. Welcome back," && self.gS.name & ".");
+            end;
+        end
+        onexception |evt.ex| do self.gS := nil;
+    end,
+
+    SavePrefs: func()
+    begin
+        try
+        begin
+            local prefs := GetAppPrefs(kAppSymbol, Clone({game: nil}));
+            prefs.game := DeepClone(self.gS);
+            prefs.best := DeepClone(self.gBest);
+            prefs.soundOff := self.gSoundOff;
+            EntryChangeXmit(prefs, kAppSymbol);
+        end
+        onexception |evt.ex| do nil;
+    end,
+
+    Sound: func(snd)
+    begin
+        if self.gSoundOff then return nil;
+        try PlaySound(snd); onexception |evt.ex| do nil;
+    end,
+
+    // ---------------- status and messages ----------------
+
+    // show a message until the next change
+    SetStatus: func(m)
+    begin
+        self.gMsg := m;
+        :UpdateUI();
+    end,
+
+    StatusText: func()
+    begin
+        local s := self.gS;
+        if not s then return "NewtonDelve: tap New to begin";
+        if s.over then return s.name && "is dead. Score" && :Score();
+        if self.gTask then return "Tap anything to stop";
+        if s.depth = 0 then return s.name && "in Candlewick";
+        return s.name & "," && s.depth * 50 && "feet down";
+    end,
+
+    // two or three short lines about the delver
+    InfoText: func()
+    begin
+        local s := self.gS;
+        local w := s.worn[9];
+        local t := "Level" && s.lv && :Folk().name && :Calling().name & "  Armour" && s.ac & "  Gold" && s.gold & "\n";
+        local c := "";
+        if s.depth > 0 then t := t & "Depth" && s.depth & "  ";
+        if not w then t := t & "No light"
+        else if kHvKinds[w.k].b = 0 then t := t & "Light: never fades"
+        else t := t & "Light" && w.ch;
+        if s.worn[1] then t := t & "  Shots" && :AmmoCount();
+        if s.spd <> 10 then t := t & "  Speed" && :Signed(s.spd - 10);
+        if s.poison > 0 then c := c & "  Poisoned";
+        if s.conf > 0 then c := c & "  Confused";
+        if s.blind > 0 then c := c & "  Blind";
+        if s.wt > s.wtmax then c := c & "  Burdened";
+        if s.food < 400 then c := c & "  Weak"
+        else if s.food < 1200 then c := c & "  Hungry";
+        if s.haste > 0 then c := c & "  Quick";
+        if s.hero > 0 then c := c & "  Bold";
+        if s.prot > 0 then c := c & "  Sheltered";
+        if s.recall > 0 then c := c & "  Bell";
+        return t & c;
+    end,
+
+    SetText: func(key, txt)
+    begin
+        local v := self.views.(key);
+        if v and not StrEqual(v.text, txt) then SetValue(v, 'text, txt);
+    end,
+
+    UpdateUI: func()
+    begin
+        local msg := self.gMsg;
+        local s := self.gS;
+        self.gMsg := nil;
+        if not self.views then return nil;
+        if not msg then msg := :StatusText();
+        :SetText('status, msg);
+        if s then
+        begin
+            :SetText('healthT, "Health" && s.hp & "/" & s.mhp);
+            :SetText('manaT, "Mana" && s.mp & "/" & s.mmp);
+            :SetText('info, :InfoText());
+        end;
+        :SetText('logBox, :RecentLog());
+        foreach k in ['board, 'healthBar, 'manaBar] do
+            if self.views.(k) then self.views.(k):Dirty();
+        if Length(self.gFx) > 0 then
+        begin
+            self.gFxNo := self.gFxNo + 1;
+            AddDelayedSend(self, 'ClearFx, [self.gFxNo], 600);
+        end;
+        nil;
+    end,
+
+    // gLog holds [text, how many times] for the last messages
+    Say: func(txt)
+    begin
+        local log := self.gLog;
+        local n := Length(log);
+        if n > 0 and StrEqual(log[n - 1][0], txt) then
+        begin
+            log[n - 1][1] := log[n - 1][1] + 1;
+            return nil;
+        end;
+        AddArraySlot(log, [txt, 1]);
+        if n > 80 then ArrayRemoveCount(log, 0, 20);
+        nil;
+    end,
+
+    LogText: func(e)
+    begin
+        if e[1] > 1 then return e[0] && "(x" & e[1] & ")";
+        return e[0];
+    end,
+
+    // as many of the last messages as fit, run together
+    RecentLog: func()
+    begin
+        local box := :Layout().logBox;
+        local rows := (box.bottom - box.top) div 13;
+        local room := rows * ((box.right - box.left) * 10 div 58) - rows * 6;
+        local t := "";
+        local e;
+        local i := Length(self.gLog) - 1;
+        while i >= 0 do
+        begin
+            e := :LogText(self.gLog[i]);
+            if StrLen(t) > 0 and StrLen(t) + StrLen(e) > room then return t;
+            if StrLen(t) = 0 then t := e else t := e && t;
+            i := i - 1;
+        end;
+        return t;
+    end,
+
+    // ---------------- drawing ----------------
+
+    // the cell in the upper left corner of the board
+    CamX: func()
+    begin
+        if self.gS.depth = 0 then return :Clamp(self.gS.x - 7, 0, 9);
+        return :Clamp(self.gS.x - 7, 0, 81);
+    end,
+
+    CamY: func()
+    begin
+        if self.gS.depth = 0 then return :Clamp(self.gS.y - 6, 0, 4);
+        return :Clamp(self.gS.y - 6, 0, 43);
+    end,
+
+    // something flew over these cells; it shows until the next move
+    ShowShot: func(cells, pic)
+        foreach c in cells do
+            if :CanSee(c mod 96, c div 96) then AddArraySlot(self.gFx, [pic, c mod 96, c div 96]),
+
+    ShowBlast: func(x, y, r, pic)
+        for dy := -r to r do
+            for dx := -r to r do
+                if :CanSee(x + dx, y + dy) then AddArraySlot(self.gFx, [pic, x + dx, y + dy]),
+
+    // take the shots off the board, unless newer ones have been drawn since
+    ClearFx: func(n)
+    begin
+        if n <> self.gFxNo or Length(self.gFx) = 0 then return nil;
+        self.gFx := Array(0, nil);
+        if self.views and self.views.board then self.views.board:Dirty();
+        nil;
+    end,
+
+    // draw a list of shapes, unless it's empty
+    Paint: func(v, shapes, style)
+        if Length(shapes) > 0 then v:DrawShape(shapes, style),
+
+    // a picture with a see-through background: its mask clears the way (3 is
+    // modeBic), then the picture goes in (1 is modeOr)
+    Sprite: func(v, n, x, y)
+    begin
+        local p := kHvPics[n];
+        if p.mask then
+        begin
+            v:CopyBits(p.mask, x, y, 3);
+            v:CopyBits(p, x, y, 1);
+        end
+        else v:CopyBits(p, x, y, 0);
+    end,
+
+    DrawCanvas: func(v, key)
+    begin
+        local s := self.gS;
+        if key = 'board then return :DrawBoard(v);
+        if not s then return :DrawBar(v, 0, 1);
+        if key = 'healthBar then return :DrawBar(v, s.hp, s.mhp);
+        :DrawBar(v, s.mp, s.mmp);
+    end,
+
+    DrawBar: func(v, n, top)
+    begin
+        local b := v:LocalBox();
+        local w := 0;
+        if top > 0 then w := b.right * Max(n, 0) div top;
+        v:DrawShape(MakeRect(0, 0, b.right, b.bottom), kHvWhiteStyle);
+        if w > 1 then v:DrawShape(MakeRect(0, 0, w, b.bottom), kHvDarkStyle);
+    end,
+
+    DrawBoard: func(v)
+    begin
+        local s := self.gS;
+        local map, camx, camy, offx, offy, theme, bright, c, b, f, n, x, y, i, vis, a, bars, spent;
+        v:DrawShape(MakeRect(0, 0, 304, 264), kHvDarkStyle);
+        if not s or not s.map then return :DrawTitle(v);
+        map := s.map;
+        vis := self.gVis;
+        camx := :CamX();
+        camy := :CamY();
+        offx := camx - self.gLookX + 7;             // from board cells to gVis cells
+        offy := camy - self.gLookY + 6;
+        theme := 0;
+        if s.depth > 7 then theme := 18;
+        if s.depth > 14 then theme := 36;
+        for vy := 0 to 12 do
+        begin
+            c := (camy + vy) * 96 + camx - 1;
+            for vx := 0 to 14 do
+            begin
+                c := c + 1;
+                b := ExtractByte(map, c);
+                if Band(b, 64) > 0 then
+                begin
+                    f := Band(b, 63);
+                    n := kHvPicOf[f];
+                    if f < 30 then
+                    begin
+                        if n = 0 then
+                        begin
+                            if kHvRock[f] then
+                            begin
+                                n := 2;
+                                if f = 2 then n := 4;
+                                if f = 3 then n := 6;
+                                // rock above open ground shows its face
+                                if c < 5280 then
+                                begin
+                                    b := ExtractByte(map, c + 96);
+                                    if Band(b, 64) > 0 and not kHvRock[Band(b, 63)] then n := n + 1;
+                                end;
+                            end
+                            else if (c * 7 + vy + camy) mod 5 = 0 then n := 1;
+                        end;
+                        if s.depth = 0 then n := kHvPicTownDown
+                        else
+                        begin
+                            n := n + theme;
+                            x := vx + offx;
+                            y := vy + offy;
+                            if x < 0 or x > 14 or y < 0 or y > 12 or not vis[y * 15 + x] then n := n + 54;
+                        end;
+                    end;
+                    v:CopyBits(kHvPics[n], 2 + vx * 20, 2 + vy * 20, 0);
+                end;
+            end;
+        end;
+        foreach it in s.things do
+        begin
+            x := it.x - camx;
+            y := it.y - camy;
+            if x >= 0 and y >= 0 and x < 15 and y < 13 and :IsSeen(it.y * 96 + it.x) then
+                :Sprite(v, :ItemPic(it), 2 + x * 20, 2 + y * 20);
+        end;
+        bars := Array(0, nil);
+        spent := Array(0, nil);
+        foreach m in s.mons do
+        begin
+            x := m.x - camx;
+            y := m.y - camy;
+            if x >= 0 and y >= 0 and x < 15 and y < 13 and m.hp > 0 and :MonShown(m) then
+            begin
+                x := 2 + x * 20;
+                y := 2 + y * 20;
+                :Sprite(v, kHvMons[m.t].pic, x, y);
+                if m.hp < m.mhp then
+                begin
+                    AddArraySlot(spent, MakeRect(x + 1, y, x + 19, y + 4));
+                    AddArraySlot(bars, MakeRect(x + 1, y, x + 3 + 16 * m.hp div m.mhp, y + 4));
+                end;
+                // a sleeper has a small z
+                if m.slp > 0 then
+                begin
+                    AddArraySlot(spent, MakeRect(x + 13, y, x + 20, y + 8));
+                    AddArraySlot(bars, MakeLine(x + 14, y + 1, x + 18, y + 1));
+                    AddArraySlot(bars, MakeLine(x + 18, y + 1, x + 14, y + 6));
+                    AddArraySlot(bars, MakeLine(x + 14, y + 6, x + 18, y + 6));
+                end;
+            end;
+        end;
+        :Paint(v, spent, kHvWhiteStyle);
+        :Paint(v, bars, kHvDarkStyle);
+        x := 2 + (s.x - camx) * 20;
+        y := 2 + (s.y - camy) * 20;
+        if s.over then :Sprite(v, kHvPicGrave, x, y)
+        else :Sprite(v, kHvCallings[s.calling].pic, x, y);
+        foreach e in self.gFx do
+        begin
+            x := e[1] - camx;
+            y := e[2] - camy;
+            if x >= 0 and y >= 0 and x < 15 and y < 13 then :Sprite(v, e[0], 2 + x * 20, 2 + y * 20);
+        end;
+        a := self.gAim;
+        if a and a.need = 'target and Length(a.list) > 0 then
+        begin
+            x := 2 + (a.list[a.at].x - camx) * 20;
+            y := 2 + (a.list[a.at].y - camy) * 20;
+            v:DrawShape(MakeRect(x - 2, y - 2, x + 22, y + 22), kHvAimStyle);
+            v:DrawShape(MakeRect(x - 1, y - 1, x + 21, y + 21), kHvThickLine);
+        end;
+    end,
+
+    // before the first game: a cave with some of the cast in it
+    DrawTitle: func(v)
+    begin
+        local n;
+        for vy := 0 to 12 do
+            for vx := 0 to 14 do
+            begin
+                n := 2;
+                if vy > 8 or (vy > 3 and vx > 3 and vx < 11) then n := (vx * 5 + vy * 3) mod 2
+                else if vy = 8 or (vy = 3 and vx > 3 and vx < 11) then n := 3;
+                v:CopyBits(kHvPics[n], 2 + vx * 20, 2 + vy * 20, 0);
+            end;
+        n := 0;
+        foreach p in kHvCast do
+        begin
+            if n < 6 then :Sprite(v, p, 86 + n * 22, 122)
+            else :Sprite(v, p, 42 + (n - 6) * 40, 212);
+            n := n + 1;
+        end;
+    end
+});

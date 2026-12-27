@@ -1,0 +1,1116 @@
+    // ---------------- creatures ----------------
+
+    // a creature fit for this depth
+    PickMon: func(d)
+    begin
+        local s := self.gS;
+        local top := d;
+        local pick := 0;
+        local i, m, here;
+        if :R(9) = 0 then top := d + 1 + :R(3);
+        top := Min(top, kHvBottom - 1);
+        for n := 1 to 200 do
+        begin
+            i := :R(Length(kHvMons));
+            m := kHvMons[i];
+            if m.lv <= top and m.lv >= d div 2 - 1 then
+            begin
+                if not m.unique then
+                begin
+                    pick := i;
+                    // lean towards the deeper end of the range
+                    if :R(top + 2) <= m.lv then return i;
+                end
+                else if not s.dead[i] and :R(4) = 0 then
+                begin
+                    here := nil;
+                    foreach o in s.mons do if o.t = i then here := true;
+                    if not here then return i;
+                end;
+            end;
+        end;
+        return pick;
+    end,
+
+    PlaceOne: func(t, x, y, asleep)
+    begin
+        local s := self.gS;
+        local m := kHvMons[t];
+        local c := y * 96 + x;
+        local hp := :Dice(m.hn, m.hs);
+        local slp := 0;
+        if Length(s.mons) > 200 or ExtractByte(self.gWho, c) > 0 or (x = s.x and y = s.y) then return nil;
+        if m.unique then hp := m.hn * m.hs;
+        if asleep and not m.unique then slp := 10 + :R(60);
+        AddArraySlot(s.mons, {t: t, x: x, y: y, hp: hp, mhp: hp, en: :R(100), slp: slp,
+                              conf: 0, fear: 0, gold: 0, known: 0});
+        StuffByte(self.gWho, c, Length(s.mons));
+        return true;
+    end,
+
+    PlaceMon: func(t, x, y, asleep)
+    begin
+        local nx, ny;
+        if not :PlaceOne(t, x, y, asleep) then return nil;
+        if kHvMons[t].pack then
+            for i := 1 to 2 + :R(3) do
+            begin
+                nx := x + :R(5) - 2;
+                ny := y + :R(5) - 2;
+                if :Inside(nx, ny) and :What(ny * 96 + nx) = 0 then :PlaceOne(t, nx, ny, asleep);
+            end;
+        return true;
+    end,
+
+    SpawnAway: func(d, far)
+    begin
+        local c;
+        for n := 1 to 30 do
+        begin
+            c := :FreeSpot();
+            if :Dist(c mod 96, c div 96, self.gS.x, self.gS.y) >= far then
+                return :PlaceMon(:PickMon(d), c mod 96, c div 96, true);
+        end;
+        return nil;
+    end,
+
+    SummonNear: func(x, y, n, undead)
+    begin
+        local nx, ny, t;
+        for k := 1 to 60 do
+            if n > 0 then
+            begin
+                nx := x + :R(5) - 2;
+                ny := y + :R(5) - 2;
+                if :Inside(nx, ny) and :What(ny * 96 + nx) = 0 then
+                begin
+                    t := kHvMBones;
+                    if not undead then t := :PickMon(self.gS.depth);
+                    if not kHvMons[t].unique and :PlaceOne(t, nx, ny, nil) then n := n - 1;
+                end;
+            end;
+    end,
+
+    // the creature there, or nil
+    MonAt: func(x, y)
+    begin
+        local i := ExtractByte(self.gWho, y * 96 + x);
+        if i = 0 then return nil;
+        return self.gS.mons[i - 1];
+    end,
+
+    // forget the fallen, and note where everyone stands
+    Bury: func()
+    begin
+        local s := self.gS;
+        local alive := Array(0, nil);
+        local any := nil;
+        foreach m in s.mons do if m.hp <= 0 then any := true;
+        if not any then return nil;
+        foreach m in s.mons do if m.hp > 0 then AddArraySlot(alive, m);
+        s.mons := alive;
+        :MarkAll();
+    end,
+
+    MarkAll: func()
+    begin
+        local n := 0;
+        self.gWho := Clone(kHvBlank);
+        foreach m in self.gS.mons do
+        begin
+            n := n + 1;
+            StuffByte(self.gWho, m.y * 96 + m.x, n);
+        end;
+        nil;
+    end,
+
+    MonShown: func(m)
+    begin
+        local s := self.gS;
+        if :CanSee(m.x, m.y) or m.known >= s.turn then return true;
+        return s.seeing and :Dist(m.x, m.y, s.x, s.y) < 12;
+    end,
+
+    MonName: func(m)
+    begin
+        if not :MonShown(m) then return "Something";
+        if kHvMons[m.t].unique then return kHvMons[m.t].name;
+        return "The" && kHvMons[m.t].name;
+    end,
+
+    // the same in the middle of a sentence
+    MonThe: func(m)
+    begin
+        if not :MonShown(m) then return "something";
+        if kHvMons[m.t].unique then return kHvMons[m.t].name;
+        return "the" && kHvMons[m.t].name;
+    end,
+
+    KillMon: func(m)
+    begin
+        local s := self.gS;
+        local t := kHvMons[m.t];
+        if :MonShown(m) then
+        begin
+            if t.undead or t.nosleep then :Say(:MonName(m) && "is destroyed.")
+            else :Say(:MonName(m) && "dies.");
+        end;
+        m.hp := 0;
+        StuffByte(self.gWho, m.y * 96 + m.x, 0);
+        s.kills := s.kills + 1;
+        :GainXP(t.xp * t.lv * 10 div s.lv);
+        if m.gold > 0 then :DropItem(:NewItem(kHvKGold, m.gold), m.x, m.y);
+        if t.loot and :R(100) < 65 then
+        begin
+            if :R(2) = 0 then :DropItem(:SomeGold(t.lv), m.x, m.y)
+            else :DropItem(:RandomItem(s.depth, 0), m.x, m.y);
+        end;
+        if t.unique then
+        begin
+            s.dead[m.t] := true;
+            for i := 1 to 3 do :DropItem(:RandomItem(s.depth + 5, 1), m.x, m.y);
+        end;
+        if m.t = kHvMUmmoth then
+        begin
+            s.won := true;
+            self.gWonNow := true;
+        end;
+        nil;
+    end,
+
+    // damage from the delver; kind is nil, 'fire, 'cold, 'light or 'magic
+    HurtMon: func(m, dam, kind)
+    begin
+        local t := kHvMons[m.t];
+        if kind = 'fire and t.nofire then dam := dam div 4;
+        if kind = 'cold and t.nocold then dam := dam div 4;
+        if kind = 'light and t.undead then dam := dam * 2;
+        dam := Max(dam, 1);
+        m.hp := m.hp - dam;
+        m.slp := 0;
+        if m.hp <= 0 then return :KillMon(m);
+        if m.hp * 6 < m.mhp and not t.nosleep and m.fear = 0 and :R(4) = 0 then
+        begin
+            m.fear := 8 + :R(10);
+            if :MonShown(m) then :Say(:MonName(m) && "turns to flee!");
+        end;
+        nil;
+    end,
+
+    // does a creature's blow get past the armor?
+    Struck: func(t) :R(48 + t.lv * 6) * 4 >= self.gS.ac * 3,
+
+    MonMelee: func(m)
+    begin
+        local s := self.gS;
+        local t := kHvMons[m.t];
+        local nm := :MonName(m);
+        local r, dam, hit;
+        self.gDisturb := true;
+        for h := 1 to t.hits do
+            if s.hp > 0 and m.hp > 0 then
+            begin
+                r := :R(100);
+                hit := r < 6 or (r < 95 and :Struck(t));
+                if not hit then :Say(nm && "misses you.")
+                else
+                begin
+                    dam := :Dice(t.dn, t.ds);
+                    // armor soaks part of a blow
+                    dam := (dam * (250 - :Clamp(s.ac, 0, 110)) + 125) div 250;
+                    if t.eff = 'fire then dam := :Resist(dam, s.nofire);
+                    if t.eff = 'cold then dam := :Resist(dam, s.nocold);
+                    :Say(nm && "hits you for" && dam & ".");
+                    :HurtMe(dam, t.name);
+                    if s.hp > 0 and t.eff then :Touch(m, t);
+                end;
+            end;
+    end,
+
+    Resist: func(dam, has)
+    begin
+        if has then return dam div 3 + 1;
+        return dam;
+    end,
+
+    // what a touch does besides hurting
+    Touch: func(m, t)
+    begin
+        local s := self.gS;
+        local e := t.eff;
+        local w, i, g;
+        if e = 'poison then
+        begin
+            if not s.nopoison and :R(3) > 0 then :Afflict('poison, 4 + :R(t.lv));
+        end
+        else if e = 'confuse then :Afflict('conf, 3 + :R(4))
+        else if e = 'blind then
+        begin
+            if :R(2) = 0 then :Afflict('blind, 3 + :R(5));
+        end
+        else if e = 'hold then
+        begin
+            if :R(3) = 0 then :Afflict('held, 2 + :R(3));
+        end
+        else if e = 'snuff then
+        begin
+            w := s.worn[9];
+            if w and kHvKinds[w.k].b > 0 and w.ch > 0 then
+            begin
+                w.ch := Max(w.ch - 60 - :R(120), 1);
+                :Say("Your light gutters as something drinks from it.");
+            end;
+        end
+        else if e = 'acid then
+        begin
+            i := 2 + :R(5);
+            w := s.worn[i];
+            if w and :R(3) = 0 and kHvKinds[w.k].a + w.ac > 0 then
+            begin
+                w.ac := w.ac - 1;
+                :Say("Your" && kHvKinds[w.k].name && "is eaten away a little.");
+                :Recalc();
+            end;
+        end
+        else if e = 'drain then
+        begin
+            s.xp := Max(s.xp - s.xp div 60 - :R(10) * 10, 0);
+            :Say("You feel your memories thinning.");
+        end
+        else if e = 'steal then
+        begin
+            if s.gold > 0 and :R(100) > 30 + :Bonus(3) * 6 then
+            begin
+                g := :Clamp(s.gold div 5 + :R(30), 1, s.gold);
+                s.gold := s.gold - g;
+                m.gold := m.gold + g;
+                :Say("Your purse is lighter by" && g && "gold!");
+                :MonBlink(m, 14);
+                m.fear := 30;
+            end
+            else :Say("You slap away a hand from your purse.");
+        end;
+        nil;
+    end,
+
+    MonBlink: func(m, range)
+    begin
+        local x, y;
+        for n := 1 to 80 do
+        begin
+            x := m.x + :R(range * 2 + 1) - range;
+            y := m.y + :R(range * 2 + 1) - range;
+            if :Inside(x, y) and :What(y * 96 + x) = 0 and ExtractByte(self.gWho, y * 96 + x) = 0
+               and not (x = self.gS.x and y = self.gS.y) then return :MoveMon(m, x, y);
+        end;
+        return nil;
+    end,
+
+    MoveMon: func(m, x, y)
+    begin
+        local i := ExtractByte(self.gWho, m.y * 96 + m.x);
+        StuffByte(self.gWho, m.y * 96 + m.x, 0);
+        m.x := x;
+        m.y := y;
+        StuffByte(self.gWho, y * 96 + x, i);
+        return true;
+    end,
+
+    // true when the creature spent its turn on a trick
+    MonSpell: func(m, t)
+    begin
+        local s := self.gS;
+        local nm := :MonName(m);
+        local sp := t.spell;
+        local x, y, w;
+        if sp = 'hex then sp := ['blindness, 'muddle, 'dart, 'blink][:R(4)]
+        else if sp = 'deephex then sp := ['summon, 'pull, 'muddle, 'heal, 'darkbolt, 'darkbolt][:R(6)]
+        else if sp = 'unlit then sp := ['summon, 'pull, 'gaze, 'swallow, 'breath_dark, 'breath_dark][:R(6)];
+        if sp = 'heal and m.hp * 2 > m.mhp then return nil;
+        if sp = 'pull and :Dist(m.x, m.y, s.x, s.y) < 3 then return nil;
+        self.gDisturb := true;
+        if sp = 'stone then
+        begin
+            :Say(nm && "throws a lump of rock.");
+            if :Struck(t) then :Bolt(m, kHvPicStone, :Dice(2, 6), t)
+            else :Say("It clatters past you.");
+        end
+        else if sp = 'dart then
+        begin
+            :Say(nm && "mutters, and something stings.");
+            :Bolt(m, kHvPicMagic, :Dice(3, 6), t);
+        end
+        else if sp = 'spark then
+        begin
+            :Say(nm && "spits lightning.");
+            :Bolt(m, kHvPicBolt, :Dice(5, 7), t);
+        end
+        else if sp = 'darkbolt then
+        begin
+            :Say(nm && "throws a shard of darkness.");
+            :Bolt(m, kHvPicMagic, :Dice(6, 7), t);
+        end
+        else if sp = 'breath_fire then
+        begin
+            :Say(nm && "breathes fire!");
+            :Bolt(m, kHvPicFire, :Resist(m.hp div 3 + 5, s.nofire), t);
+        end
+        else if sp = 'breath_cold then
+        begin
+            :Say(nm && "breathes frost!");
+            :Bolt(m, kHvPicCold, :Resist(m.hp div 3 + 5, s.nocold), t);
+        end
+        else if sp = 'breath_dark then
+        begin
+            :Say(nm && "breathes out, and the light goes with it!");
+            :Bolt(m, kHvPicMagic, :Clamp(m.hp div 7, 20, 110), t);
+        end
+        else if sp = 'blindness then
+        begin
+            :Say(nm && "snaps its fingers.");
+            :Afflict('blind, 4 + :R(5));
+        end
+        else if sp = 'muddle then
+        begin
+            :Say(nm && "says something that makes no sense.");
+            :Afflict('conf, 4 + :R(4));
+        end
+        else if sp = 'gaze then
+        begin
+            :Say(nm && "stares straight through you.");
+            if :R(2) = 0 then :Afflict('held, 2 + :R(3))
+            else :HurtMe(:Dice(3, t.lv), t.name);
+        end
+        else if sp = 'blink then :MonBlink(m, 7)
+        else if sp = 'pull then
+        begin
+            for n := 1 to 40 do
+            begin
+                x := m.x + :R(5) - 2;
+                y := m.y + :R(5) - 2;
+                if sp and :Inside(x, y) and :What(y * 96 + x) = 0 and ExtractByte(self.gWho, y * 96 + x) = 0 then
+                begin
+                    s.x := x;
+                    s.y := y;
+                    :Say(nm && "beckons, and you are simply there.");
+                    :LookOut();
+                    sp := nil;
+                end;
+            end;
+        end
+        else if sp = 'summon then
+        begin
+            :Say(nm && "calls for company.");
+            :SummonNear(s.x, s.y, 1 + :R(3), t.undead);
+        end
+        else if sp = 'heal then
+        begin
+            :Say(nm && "knits itself together.");
+            m.hp := Min(m.hp + 30, m.mhp);
+        end
+        else if sp = 'swallow then
+        begin
+            :Say(nm && "swallows your light!");
+            for i := 0 to 5375 do StuffByte(s.map, i, Band(ExtractByte(s.map, i), 127));
+            self.gStale := true;
+            w := s.worn[9];
+            if w then w.ch := w.ch * 7 div 10;
+        end;
+        return true;
+    end,
+
+    // something flies from a creature to the delver
+    Bolt: func(m, pic, dam, t)
+    begin
+        :ShowShot(:Ray(m.x, m.y, self.gS.x, self.gS.y, 14), pic);
+        :HurtMe(dam, t.name);
+    end,
+
+    // can this creature step here?
+    MonPass: func(t, x, y)
+    begin
+        local f;
+        if not :Inside(x, y) then return nil;
+        f := :What(y * 96 + x);
+        if f = 9 then return nil;
+        if t.ghost or not kHvSolid[f] then return true;
+        if t.digs and f <= 4 then return true;
+        return (t.opens or t.digs) and (f = 5 or f = 7 or f = 8);
+    end,
+
+    // true if it did something; digging and door opening happen as it moves
+    MonStep: func(m, t, x, y)
+    begin
+        local c := y * 96 + x;
+        local f;
+        if x = self.gS.x and y = self.gS.y then
+        begin
+            :MonMelee(m);
+            return true;
+        end;
+        if not :MonPass(t, x, y) or ExtractByte(self.gWho, c) > 0 then return nil;
+        f := :What(c);
+        if kHvSolid[f] and not t.ghost then
+        begin
+            if f > 4 then
+            begin
+                :PutIn(c, 6);
+                return true;
+            end;
+            :PutIn(c, 0);
+        end;
+        return :MoveMon(m, x, y);
+    end,
+
+    MonAct: func(m)
+    begin
+        local s := self.gS;
+        local t := kHvMons[m.t];
+        local d := :Dist(m.x, m.y, s.x, s.y);
+        local sight, flow, best, bestv, x, y, v, k, noise;
+        if m.slp > 0 then
+        begin
+            if d < 24 then
+            begin
+                noise := 9 - s.stealth;
+                if d < 6 then noise := noise + 4;
+                if s.resting then noise := noise - 5;
+                if :R(20) < noise then m.slp := m.slp - 3;
+                if m.slp <= 0 then
+                begin
+                    m.slp := 0;
+                    if :CanSee(m.x, m.y) then :Say(:MonName(m) && "wakes up.");
+                end;
+            end;
+            return nil;
+        end;
+        if t.breeds and Length(s.mons) < 40 and :R(60) = 0 then
+        begin
+            k := :R(8);
+            x := m.x + kHvDirX[k];
+            y := m.y + kHvDirY[k];
+            if :What(y * 96 + x) = 0 then :PlaceOne(m.t, x, y, nil);
+        end;
+        if m.conf > 0 then m.conf := m.conf - 1;
+        if m.fear > 0 then m.fear := m.fear - 1;
+        sight := :InSight(m.x, m.y);
+        if t.freq > 0 and sight and m.conf = 0 and d <= 14 then
+            if :R(t.freq) = 0 then
+                if :MonSpell(m, t) then return nil;
+        if t.still then
+        begin
+            if d = 1 then :MonMelee(m);
+            return nil;
+        end;
+        k := :R(8);
+        if m.conf > 0 or (t.erratic and :R(100) < 45) then
+            return :MonStep(m, t, m.x + kHvDirX[k], m.y + kHvDirY[k]);
+        if d = 1 and m.fear = 0 then return :MonMelee(m);
+        // Choose the best cell beside it.  In sight it heads straight for the
+        // delver; round a corner it follows the flow map, made when needed.
+        if not sight and not t.ghost and d < 15 then
+        begin
+            if not self.gFlow then :FlowMap();
+            flow := ExtractByte(self.gFlow, m.y * 96 + m.x) > 0;
+        end;
+        if not flow and not sight and d > 14 and not t.ghost and not t.unique then
+        begin
+            // too far off to know where you are
+            if :R(3) = 0 then :MonStep(m, t, m.x + kHvDirX[k], m.y + kHvDirY[k]);
+            return nil;
+        end;
+        bestv := 9999;
+        for i := 0 to 7 do
+        begin
+            x := m.x + kHvDirX[i];
+            y := m.y + kHvDirY[i];
+            if :MonPass(t, x, y) and ExtractByte(self.gWho, y * 96 + x) = 0 then
+            begin
+                if m.fear > 0 then v := -2 * (Abs(x - s.x) + Abs(y - s.y))
+                else if flow then
+                begin
+                    v := ExtractByte(self.gFlow, y * 96 + x) * 4 + i mod 2;
+                    if v < 4 then v := 999;
+                end
+                else v := :Dist(x, y, s.x, s.y) * 4 + Abs(x - s.x) + Abs(y - s.y);
+                if v < bestv then
+                begin
+                    bestv := v;
+                    best := i;
+                end;
+            end;
+        end;
+        if best <> nil then :MonStep(m, t, m.x + kHvDirX[best], m.y + kHvDirY[best]);
+        nil;
+    end,
+
+    MonstersTurn: func()
+    begin
+        local s := self.gS;
+        local n := Length(s.mons);
+        local m, gain;
+        self.gFlow := nil;
+        gain := 10000 div s.spd;                    // for a creature of speed 100
+        for i := 0 to n - 1 do
+        begin
+            m := s.mons[i];
+            if m.hp > 0 and s.hp > 0 then
+            begin
+                m.en := m.en + kHvMons[m.t].spd * gain div 100;
+                while m.en >= 100 and m.hp > 0 and s.hp > 0 do
+                begin
+                    m.en := m.en - 100;
+                    :MonAct(m);
+                end;
+                if m.hp < m.mhp and :R(25) = 0 then m.hp := Min(m.hp + 1 + m.mhp div 40, m.mhp);
+            end;
+        end;
+        nil;
+    end,
+
+    // ---------------- the delver ----------------
+
+    // experience needed to leave this level, in tenths
+    Need: func(lv) kHvNeed[lv] * self.gS.xpp div 100,
+
+    GainXP: func(tenths)
+    begin
+        local s := self.gS;
+        local cl := :Calling();
+        local up, i;
+        s.xp := s.xp + tenths;
+        while s.lv < kHvMaxLevel and s.xp >= :Need(s.lv) do
+        begin
+            s.lv := s.lv + 1;
+            up := Max(1 + :R(s.hitdie) + s.hitdie div 3 + :Bonus(4), 1);
+            s.mhp := s.mhp + up;
+            s.hp := s.hp + up;
+            :Say("You reach level" && s.lv & "!");
+            :Sound(kHvGladSnd);
+            if s.lv mod 5 = 0 then
+            begin
+                i := :R(5);
+                s.stat[i] := s.stat[i] + 1;
+                :Say("Your" && kHvStatNames[i] && "grows.");
+            end;
+            foreach p in kHvSpells[cl.realm] do
+                if p.lv + cl.mlag = s.lv then :Say("You learn the spell" && p.name & "!");
+            :Recalc();
+        end;
+        nil;
+    end,
+
+    HurtMe: func(dam, who)
+    begin
+        local s := self.gS;
+        if s.hp <= 0 then return nil;
+        s.hp := s.hp - dam;
+        self.gDisturb := true;
+        self.gOuch := true;
+        if s.hp <= 0 then
+        begin
+            s.hp := 0;
+            s.killer := who;
+            :Say("You die...");
+        end
+        else if s.hp * 4 < s.mhp then :Say("*** You are badly hurt! ***");
+        nil;
+    end,
+
+    Heal: func(n) self.gS.hp := Min(self.gS.hp + n, self.gS.mhp),
+
+    Afflict: func(what, n)
+    begin
+        local s := self.gS;
+        self.gDisturb := true;
+        if what = 'poison then
+        begin
+            if s.nopoison then return nil;
+            if s.poison = 0 then :Say("You feel sick.");
+            s.poison := s.poison + n;
+        end
+        else if what = 'conf then
+        begin
+            if s.conf = 0 then :Say("The world turns sideways.");
+            s.conf := Min(s.conf + n, 12);
+        end
+        else if what = 'blind then
+        begin
+            if s.blind = 0 then :Say("Everything goes dark!");
+            s.blind := Min(s.blind + n, 15);
+            self.gStale := true;
+        end
+        else if what = 'held then
+        begin
+            if s.freeact then :Say("Your limbs lock for a moment, then loosen.")
+            else if s.held = 0 and s.heldsafe = 0 then
+            begin
+                :Say("You cannot move!");
+                s.held := n;
+                s.heldsafe := n + 4;
+            end;
+        end;
+        nil;
+    end,
+
+    // the world's turn, or several if the delver is held
+    EndTurn: func()
+    begin
+        local s := self.gS;
+        :OneTurn();
+        while s.held > 0 and s.hp > 0 do
+        begin
+            s.held := s.held - 1;
+            if s.held = 0 then :Say("You can move again.");
+            :OneTurn();
+        end;
+        nil;
+    end,
+
+    // count down a condition; true at the moment it ends
+    Fade: func(what)
+    begin
+        local s := self.gS;
+        if s.(what) = 0 then return nil;
+        s.(what) := s.(what) - 1;
+        return s.(what) = 0;
+    end,
+
+    OneTurn: func()
+    begin
+        local s := self.gS;
+        local eat, was, w, rate;
+        s.turn := s.turn + 1;
+        if s.depth > 0 then
+        begin
+            if self.gStale then :LookOut();
+            :MonstersTurn();
+            :Bury();
+        end;
+        if s.hp <= 0 then return nil;
+        // conditions wear off
+        if s.poison > 0 then
+        begin
+            s.poison := s.poison - 1;
+            :HurtMe(1 + s.poison div 12, "poison");
+            if s.hp <= 0 then return nil;
+            if s.poison = 0 then :Say("The sickness passes.");
+        end;
+        if :Fade('conf) then :Say("Your head clears.");
+        if :Fade('blind) then
+        begin
+            :Say("You can see again.");
+            self.gStale := true;
+        end;
+        :Fade('heldsafe);
+        if :Fade('haste) then
+        begin
+            :Say("Your legs slow down.");
+            :Recalc();
+        end;
+        if :Fade('hero) then
+        begin
+            :Say("Your courage settles.");
+            :Recalc();
+        end;
+        if :Fade('prot) then
+        begin
+            :Say("The shelter fades.");
+            :Recalc();
+        end;
+        // stomach
+        if s.depth > 0 then
+        begin
+            eat := 1;
+            if s.regen then eat := 2;
+            if s.slowfood and s.turn mod 2 = 0 then eat := 0;
+            was := s.food;
+            s.food := s.food - eat;
+            if s.food < 1200 and was >= 1200 then
+            begin
+                :Say("You are getting hungry.");
+                self.gDisturb := true;
+            end;
+            if s.food < 400 and was >= 400 then
+            begin
+                :Say("You are weak with hunger!");
+                self.gDisturb := true;
+                :Recalc();
+            end;
+            if s.food < 0 then
+            begin
+                s.food := 0;
+                :HurtMe(1, "starvation");
+                if s.hp <= 0 then return nil;
+            end;
+            // light
+            w := s.worn[9];
+            if w and w.ch > 0 and kHvKinds[w.k].b > 0 then
+            begin
+                w.ch := w.ch - 1;
+                if w.ch = 150 or w.ch = 50 then
+                begin
+                    :Say("Your light is growing faint.");
+                    self.gDisturb := true;
+                end;
+                if w.ch = 0 then
+                begin
+                    :Say("Your light has gone out!");
+                    self.gDisturb := true;
+                    :Recalc();
+                end;
+            end;
+        end;
+        // healing, counted in thousandths
+        if s.poison = 0 and s.hp < s.mhp then
+        begin
+            rate := 30 + s.mhp * 10 div 9 + :Clamp(:Bonus(4), 0, 9) * 10;
+            if s.resting then rate := rate * 5 div 2;
+            if s.regen then rate := rate * 2;
+            if s.food < 400 then rate := rate div 3;
+            s.hpf := s.hpf + rate;
+            :Heal(s.hpf div 1000);
+            s.hpf := s.hpf mod 1000;
+        end;
+        if s.mp < s.mmp then
+        begin
+            rate := 30 + s.mmp * 50 div 13;
+            if s.resting then rate := rate * 5 div 2;
+            s.mpf := s.mpf + rate;
+            s.mp := Min(s.mp + s.mpf div 1000, s.mmp);
+            s.mpf := s.mpf mod 1000;
+        end;
+        // the bell
+        if :Fade('recall) then
+        begin
+            :Say("A distant bell rings, and the ground lets go of you.");
+            if s.depth > 0 then return :Travel(0, 0);
+            return :Travel(:Clamp(s.deep, 1, kHvBottom), 0);
+        end;
+        if s.depth > 0 then
+        begin
+            if :R(340) = 0 and Length(s.mons) < 60 then :SpawnAway(s.depth, 14);
+            if s.blind = 0 and :R(100) < s.srch then :SearchHere();
+        end;
+        if self.gStale then :LookOut();
+        :Notice();
+    end,
+
+    // stop walking or resting when something new comes into view
+    Notice: func()
+    begin
+        local s := self.gS;
+        local n := 0;
+        foreach m in s.mons do
+            if m.hp > 0 and :MonShown(m) and (m.slp = 0 or :Dist(m.x, m.y, s.x, s.y) < 3) then n := n + 1;
+        if n > self.gShown then self.gDisturb := true;
+        self.gShown := n;
+        nil;
+    end,
+
+    // look for hidden things beside the delver; true if any were found
+    SearchHere: func()
+    begin
+        local s := self.gS;
+        local here := s.y * 96 + s.x;
+        local found := nil;
+        local f;
+        if s.depth = 0 then return nil;
+        foreach step in kHvStep do
+        begin
+            f := :What(here + step);
+            if f = 7 then
+            begin
+                :PutIn(here + step, 8);
+                :Say("You find a hidden door!");
+                found := true;
+            end;
+            if f >= 22 and f <= 26 then
+            begin
+                :PutIn(here + step, f - 10);
+                :Say("You find a trap!");
+                found := true;
+            end;
+        end;
+        if found then self.gDisturb := true;
+        return found;
+    end,
+
+    Travel: func(d, how)
+    begin
+        local s := self.gS;
+        s.depth := d;
+        s.deep := Max(s.deep, d);
+        s.held := 0;
+        self.gShown := 0;
+        self.gDisturb := true;
+        self.gFx := Array(0, nil);
+        if d = 0 then
+        begin
+            :GenTown();
+            :Restock();
+            :Say("The evening air of Candlewick smells of bread and chimney smoke.");
+        end
+        else
+        begin
+            :GenMine(d, how);
+            if d = kHvBottom and not s.won then
+                :Say("The dark here is thick enough to lean on. Something breathes.")
+            else :Say("Level" && d & "," && d * 50 && "feet below the chapel.");
+        end;
+        :LookOut();
+        :Notice();
+        :SavePrefs();
+        nil;
+    end,
+
+    // ---------------- moving and fighting ----------------
+
+    Strike: func(m)
+    begin
+        local s := self.gS;
+        local t := kHvMons[m.t];
+        local w := s.worn[0];
+        local r, hit, crit, dam;
+        for b := 1 to s.blows do
+            if m.hp > 0 then
+            begin
+                r := :R(100);
+                hit := r < 5 or (r < 95 and :R(s.mel) * 10 >= t.ac * 7);
+                crit := :R(100) < 4 + s.lv div 3;
+                if m.slp > 0 then
+                begin
+                    hit := true;
+                    crit := true;
+                end;
+                if not hit then :Say("You miss" && :MonThe(m) & ".")
+                else
+                begin
+                    dam := :Dice(1, 3);
+                    if w then
+                    begin
+                        dam := :Dice(kHvKinds[w.k].a, kHvKinds[w.k].b);
+                        if w.ego = 1 and not t.nofire then dam := dam + :Dice(2, 6);
+                        if w.ego = 2 and not t.nocold then dam := dam + :Dice(2, 6);
+                        if w.ego = 3 and t.undead then dam := dam * 2;
+                    end;
+                    dam := dam + s.tdam;
+                    if s.hero > 0 then dam := dam + 2;
+                    if crit then dam := dam * 9 div 5 + 2;
+                    dam := Max(dam, 1);
+                    if crit then :Say("A fine blow! You hit" && :MonThe(m) && "for" && dam & ".")
+                    else :Say("You hit" && :MonThe(m) && "for" && dam & ".");
+                    self.gHit := true;
+                    :HurtMon(m, dam, nil);
+                end;
+            end;
+    end,
+
+    // tries to move; true if a turn was used
+    StepBy: func(dx, dy)
+    begin
+        local s := self.gS;
+        local x, y, c, m, f, k;
+        if s.conf > 0 and :R(100) < 55 then
+        begin
+            k := :R(8);
+            dx := kHvDirX[k];
+            dy := kHvDirY[k];
+        end;
+        x := s.x + dx;
+        y := s.y + dy;
+        c := y * 96 + x;
+        m := :MonAt(x, y);
+        if m then
+        begin
+            :Strike(m);
+            self.gDisturb := true;
+            return true;
+        end;
+        f := :What(c);
+        if f = 5 then
+        begin
+            :PutIn(c, 6);
+            self.gDisturb := true;
+            return true;
+        end;
+        if f = 8 then
+        begin
+            self.gDisturb := true;
+            if :R(100) < 30 + :Bonus(3) * 5 + :Bonus(0) * 4 + s.lv * 2 then
+            begin
+                :Say("The lock gives way.");
+                :PutIn(c, 6);
+                :GainXP(10);
+            end
+            else :Say("The door is locked. You work at it.");
+            return true;
+        end;
+        if f = 4 then
+        begin
+            :DigAt(x, y);
+            return true;
+        end;
+        if kHvSolid[f] then
+        begin
+            // a pick in hand digs without being asked
+            if s.conf = 0 and s.worn[0] and f <> 9 and s.depth > 0 and not self.gTask
+               and kHvKinds[s.worn[0].k].c >= 3 then
+            begin
+                :DigAt(x, y);
+                return true;
+            end;
+            return nil;
+        end;
+        s.x := x;
+        s.y := y;
+        self.gStale := true;
+        if f >= 40 then
+        begin
+            s.y := y + 1;                       // back out of the doorway when you leave
+            self.gDisturb := true;
+            :OpenShop(f - 40);
+            return true;
+        end;
+        if f >= 22 and f <= 26 then
+        begin
+            :PutIn(c, f - 10);
+            :SpringTrap(f - 22);
+            return true;
+        end;
+        if f >= 12 and f <= 16 then
+        begin
+            if :R(100) < 25 + :Bonus(3) * 6 then :Say("You edge past the trap.")
+            else :SpringTrap(f - 12);
+            return true;
+        end;
+        :PickUp();
+        return true;
+    end,
+
+    PickUp: func()
+    begin
+        local s := self.gS;
+        local i := :ItemAt(s.x, s.y);
+        local it;
+        if i = nil then return nil;
+        it := s.things[i];
+        // automatic exploring gathers things as it goes
+        if not self.gTask or self.gTask.kind <> 'explore then self.gDisturb := true;
+        it.left := nil;
+        if kHvKinds[it.k].cat = 15 then
+        begin
+            s.gold := s.gold + it.n;
+            :Say("You pick up" && it.n && "gold.");
+            ArrayRemoveCount(s.things, i, 1);
+        end
+        else
+        begin
+            // the pack may swallow it into a stack, so describe it first
+            if Length(s.pack) >= kHvMaxPack and not :Fits(it) then
+            begin
+                it.left := true;
+                return :Say("You see" && :ItemName(it) & ", but your pack is full.");
+            end;
+            ArrayRemoveCount(s.things, i, 1);
+            :Say("You pick up" && :ItemName(it) & ".");
+            :Give(it);
+        end;
+        nil;
+    end,
+
+    // would it join a stack in the pack?
+    Fits: func(it)
+    begin
+        foreach have in self.gS.pack do if :SameStack(have, it) then return true;
+        return nil;
+    end,
+
+    SpringTrap: func(k)
+    begin
+        local s := self.gS;
+        self.gDisturb := true;
+        if k = 0 then
+        begin
+            :Say("You fall into a pit!");
+            :HurtMe(:Dice(2, 5) + s.depth div 2, "a pit");
+        end
+        else if k = 1 then
+        begin
+            :Say("A dart flies out of the wall!");
+            :HurtMe(:Dice(1, 6) + s.depth div 3, "a dart");
+            if s.hp > 0 then :Afflict('poison, 5 + :R(8));
+        end
+        else if k = 2 then
+        begin
+            :Say("Vapour hisses up around you.");
+            if :R(2) = 0 then :Afflict('poison, 6 + :R(8)) else :Afflict('conf, 4 + :R(6));
+        end
+        else if k = 3 then
+        begin
+            :Say("The rune flares. The room is suddenly elsewhere.");
+            :Teleport(60);
+        end
+        else if s.depth < kHvBottom then
+        begin
+            :Say("The floor drops away!");
+            :HurtMe(:Dice(2, 6), "a long fall");
+            if s.hp > 0 then :Travel(s.depth + 1, 0);
+        end;
+        nil;
+    end,
+
+    Teleport: func(range)
+    begin
+        local s := self.gS;
+        local x, y;
+        for n := 1 to 600 do
+        begin
+            x := s.x + :R(range * 2 + 1) - range;
+            y := s.y + :R(range * 2 + 1) - range;
+            if :Inside(x, y) and :What(y * 96 + x) = 0 and ExtractByte(self.gWho, y * 96 + x) = 0
+               and (range < 15 or n > 300 or :Dist(x, y, s.x, s.y) > 12) then
+            begin
+                s.x := x;
+                s.y := y;
+                self.gDisturb := true;
+                return :LookOut();
+            end;
+        end;
+        return nil;
+    end,
+
+    DigAt: func(x, y)
+    begin
+        local s := self.gS;
+        local c := y * 96 + x;
+        local f := :What(c);
+        local hard := 1100;
+        if f = 9 or s.depth = 0 then return :Say("That will never give way.");
+        if f = 4 then hard := 160;
+        if f = 2 or f = 3 then hard := 420;
+        if f = 5 or f = 8 then hard := 300;
+        if not kHvSolid[f] then return :Say("There is nothing to dig there.");
+        if f <> 4 and s.dig < 25 and not s.worn[0] then
+            return :Say("You would need a tool for that.");
+        if :R(hard) < s.dig then
+        begin
+            :PutIn(c, 0);
+            :See(c);
+            :Say("You break through.");
+            if f = 3 then
+            begin
+                :Say("Something glitters in the spoil!");
+                if :R(4) = 0 then
+                begin
+                    if s.depth > 9 then :DropItem(:NewItem(kHvKEmerald, 1), x, y)
+                    else :DropItem(:NewItem(kHvKGarnet, 1), x, y);
+                end
+                else :DropItem(:NewItem(kHvKGold, 30 + s.depth * (12 + :R(14))), x, y);
+            end;
+            if f = 4 and :R(8) = 0 then :DropItem(:RandomItem(s.depth, 0), x, y);
+        end
+        else :Say("You dig, and the rock takes note.");
+        nil;
+    end,
+

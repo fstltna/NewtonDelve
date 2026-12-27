@@ -1,0 +1,507 @@
+// Game data, made by tools/make_data.py from HollyDelve's src/data.hws
+
+DefConst('kHvSlotNames, ["Weapon",
+    "Launcher",
+    "Body",
+    "Shield",
+    "Head",
+    "Hands",
+    "Feet",
+    "Ring",
+    "Amulet",
+    "Light"]);
+
+DefConst('kHvStatNames, ["Might",
+    "Wit",
+    "Faith",
+    "Grace",
+    "Vigour"]);
+
+DefConst('kHvPotLooks, ["Red",
+    "Blue",
+    "Green",
+    "Amber",
+    "Violet",
+    "Orange",
+    "Teal",
+    "Milky"]);
+
+DefConst('kHvPotKinds, ["",
+    "Cloudy ",
+    "Fizzing "]);
+
+DefConst('kHvScrWords, ["lum",
+    "ora",
+    "vesh",
+    "tik",
+    "bram",
+    "sul",
+    "eno",
+    "quil",
+    "dar",
+    "moth",
+    "ien",
+    "gav",
+    "pel",
+    "rhu",
+    "sko",
+    "wen"]);
+
+DefConst('kHvWoods, ["Ash",
+    "Birch",
+    "Bone",
+    "Copper",
+    "Glass",
+    "Hazel",
+    "Horn",
+    "Iron",
+    "Rowan",
+    "Slate"]);
+
+DefConst('kHvShopNames, ["The Full Larder",
+    "Hob's Blades and Bows",
+    "The Second Skin",
+    "Bitterroot Apothecary",
+    "Ink and Ember",
+    "Chapel of the Small Flame"]);
+
+DefConst('kHvShopTexts, ["Food, light and other things you will wish you had more of.",
+    "Edges sharpened while you wait.",
+    "Armour, mostly without holes.",
+    "Everything here is good for you. Mostly.",
+    "Scrolls, wands and quiet conversation.",
+    "The keeper looks up from trimming a wick."]);
+
+DefConst('kHvFolk, [
+    {name: "Villager", st: [0, 0, 0, 0, 0], hd: 8, srch: 0, stl: 0, xp: 100, txt: "Plain folk of Candlewick. Learns quickly."},
+    {name: "Burrowkin", st: [-2, 1, 0, 3, 0], hd: 6, srch: 8, stl: 3, xp: 108, txt: "Small, quiet and hard to pin down."},
+    {name: "Reedfolk", st: [-1, 2, 2, 1, -2], hd: 6, srch: 4, stl: 2, xp: 112, txt: "Marsh dwellers, quick of mind and frail of bone."},
+    {name: "Stoneborn", st: [2, -1, 0, -1, 3], hd: 11, srch: 5, stl: -1, xp: 118, txt: "Born to the rock. Digs well and dies hard."},
+    {name: "Ashling", st: [1, 1, -2, 1, 0], hd: 8, srch: 0, stl: 0, xp: 115, txt: "Children of the kiln. Fire barely troubles them."}
+]);
+
+DefConst('kHvCallings, [
+    {name: "Warden", st: [3, -2, -1, 0, 2], hd: 9, mel: 68, melg: 4, bow: 50, bowg: 3, dev: 18, devg: 1, bl: 3, realm: 0, mlag: 0, stl: 0, pic: 161, txt: "Sword, shield and stubbornness."},
+    {name: "Lamplighter", st: [0, -1, 3, 0, 1], hd: 5, mel: 48, melg: 3, bow: 40, bowg: 2, dev: 30, devg: 2, bl: 1, realm: 2, mlag: 0, stl: 1, pic: 162, txt: "Keeps the flame. Heals, shelters and burns the dark."},
+    {name: "Hedgewitch", st: [-2, 3, 0, 1, -1], hd: 2, mel: 34, melg: 2, bow: 45, bowg: 2, dev: 40, devg: 3, bl: 0, realm: 1, mlag: 0, stl: 2, pic: 163, txt: "Fragile, but the dark itself obeys."},
+    {name: "Sneak", st: [0, 1, -2, 3, 0], hd: 5, mel: 54, melg: 3, bow: 58, bowg: 3, dev: 34, devg: 2, bl: 2, realm: 1, mlag: 4, stl: 4, pic: 164, txt: "Finds what is hidden and is seldom found."},
+    {name: "Forester", st: [1, 0, 1, 1, 0], hd: 6, mel: 56, melg: 3, bow: 70, bowg: 4, dev: 26, devg: 2, bl: 2, realm: 2, mlag: 3, stl: 2, pic: 165, txt: "Deadly with a bow, and shoots twice as often."}
+]);
+
+DefConst('kHvSpells, [
+  [],
+  [
+    {name: "Spark Dart", lv: 1, mp: 1, fail: 22, eff: 'bolt_magic, pw: 8, txt: "A dart of light strikes one foe."},
+    {name: "Sense Life", lv: 2, mp: 2, fail: 24, eff: 'detmon, pw: 0, txt: "Shows creatures nearby."},
+    {name: "Skip", lv: 4, mp: 3, fail: 26, eff: 'blink, pw: 8, txt: "Hop a short way at random."},
+    {name: "Hush", lv: 6, mp: 4, fail: 28, eff: 'sleep, pw: 0, txt: "Puts creatures in view to sleep."},
+    {name: "Rime Lash", lv: 9, mp: 6, fail: 30, eff: 'bolt_cold, pw: 32, txt: "A whip of frost strikes one foe."},
+    {name: "Soften Stone", lv: 11, mp: 7, fail: 32, eff: 'dig, pw: 0, txt: "Opens a passage through rock."},
+    {name: "Long Skip", lv: 14, mp: 9, fail: 34, eff: 'teleport, pw: 0, txt: "Carries you far across the level."},
+    {name: "Ember Burst", lv: 18, mp: 14, fail: 38, eff: 'ball_fire, pw: 70, txt: "Fire that bursts among your foes."}
+  ],
+  [
+    {name: "Kindle", lv: 1, mp: 1, fail: 20, eff: 'light, pw: 10, txt: "Lights the room and feeds your lamp."},
+    {name: "Mend", lv: 1, mp: 2, fail: 24, eff: 'heal, pw: 15, txt: "Closes small wounds."},
+    {name: "White Ray", lv: 3, mp: 3, fail: 26, eff: 'bolt_light, pw: 14, txt: "A ray of clean light. Undead hate it."},
+    {name: "Sense Snares", lv: 5, mp: 3, fail: 26, eff: 'detdoor, pw: 0, txt: "Shows traps, doors and stairs."},
+    {name: "Shelter", lv: 7, mp: 5, fail: 30, eff: 'protect, pw: 25, txt: "Hardens the air around you."},
+    {name: "Purge", lv: 9, mp: 6, fail: 32, eff: 'cure, pw: 0, txt: "Ends poison, blindness and confusion."},
+    {name: "Great Mend", lv: 13, mp: 11, fail: 34, eff: 'heal, pw: 75, txt: "Closes grave wounds."},
+    {name: "Daybreak", lv: 18, mp: 16, fail: 38, eff: 'dawn, pw: 65, txt: "Dawn, underground, on everything in view."}
+  ]
+]);
+
+DefConst('kHvEgos, [{name: "", lv: 0, cost: 0},
+    {name: "of Embers", lv: 5, cost: 900},
+    {name: "of Rime", lv: 5, cost: 900},
+    {name: "of Grave-Silence", lv: 7, cost: 1100},
+    {name: "of the Hearth", lv: 5, cost: 800},
+    {name: "of Snowmelt", lv: 5, cost: 800},
+    {name: "of Hurry", lv: 12, cost: 4500},
+    {name: "of Watching", lv: 10, cost: 1500},
+    {name: "of the Ox", lv: 8, cost: 1200}]);
+
+DefConst('kHvKinds, [
+    {name: "Paring Dagger", cat: 0, pic: 122, lv: 0, cost: 15, wt: 12, a: 1, b: 4, c: 0},
+    {name: "Walking Staff", cat: 0, pic: 128, lv: 0, cost: 12, wt: 40, a: 1, b: 6, c: 0},
+    {name: "Short Sword", cat: 0, pic: 123, lv: 1, cost: 60, wt: 60, a: 1, b: 7, c: 0},
+    {name: "Boar Spear", cat: 0, pic: 127, lv: 2, cost: 75, wt: 70, a: 1, b: 9, c: 0},
+    {name: "Miner's Pick", cat: 0, pic: 129, lv: 1, cost: 90, wt: 110, a: 1, b: 7, c: 3},
+    {name: "Knobbed Mace", cat: 0, pic: 126, lv: 4, cost: 140, wt: 110, a: 2, b: 5, c: 0},
+    {name: "Watch Sword", cat: 0, pic: 123, lv: 5, cost: 210, wt: 100, a: 2, b: 6, c: 0},
+    {name: "Timber Axe", cat: 0, pic: 125, lv: 7, cost: 320, wt: 150, a: 2, b: 8, c: 1},
+    {name: "Deepdelver Pick", cat: 0, pic: 129, lv: 10, cost: 600, wt: 160, a: 2, b: 7, c: 7},
+    {name: "Greatsword", cat: 0, pic: 124, lv: 11, cost: 700, wt: 190, a: 3, b: 7, c: 0},
+    {name: "Moonsteel Blade", cat: 0, pic: 124, lv: 16, cost: 1900, wt: 120, a: 4, b: 6, c: 0},
+    {name: "Shepherd's Sling", cat: 1, pic: 131, lv: 0, cost: 20, wt: 5, a: 2, b: 2, c: 0},
+    {name: "Hunting Bow", cat: 1, pic: 130, lv: 1, cost: 110, wt: 30, a: 2, b: 1, c: 0},
+    {name: "Yew Longbow", cat: 1, pic: 130, lv: 8, cost: 480, wt: 40, a: 3, b: 1, c: 0},
+    {name: "Hornbound Bow", cat: 1, pic: 130, lv: 14, cost: 1500, wt: 45, a: 4, b: 1, c: 0},
+    {name: "Quilted Robe", cat: 2, pic: 134, lv: 0, cost: 25, wt: 25, a: 3, b: 0, c: 0},
+    {name: "Leather Jack", cat: 2, pic: 135, lv: 1, cost: 90, wt: 90, a: 8, b: 0, c: 0},
+    {name: "Studded Leather", cat: 2, pic: 135, lv: 4, cost: 200, wt: 120, a: 13, b: 0, c: 0},
+    {name: "Ring Mail", cat: 2, pic: 136, lv: 7, cost: 420, wt: 230, a: 19, b: 0, c: 0},
+    {name: "Banded Mail", cat: 2, pic: 136, lv: 10, cost: 800, wt: 290, a: 26, b: 0, c: 0},
+    {name: "Warden's Plate", cat: 2, pic: 137, lv: 14, cost: 1700, wt: 360, a: 35, b: 0, c: 0},
+    {name: "Moonsteel Coat", cat: 2, pic: 137, lv: 18, cost: 4200, wt: 160, a: 40, b: 0, c: 0},
+    {name: "Buckler", cat: 3, pic: 138, lv: 1, cost: 50, wt: 40, a: 4, b: 0, c: 0},
+    {name: "Oak Shield", cat: 3, pic: 138, lv: 6, cost: 220, wt: 90, a: 9, b: 0, c: 0},
+    {name: "Steel Shield", cat: 3, pic: 138, lv: 12, cost: 700, wt: 130, a: 14, b: 0, c: 0},
+    {name: "Leather Cap", cat: 4, pic: 139, lv: 1, cost: 25, wt: 12, a: 2, b: 0, c: 0},
+    {name: "Miner's Helm", cat: 4, pic: 139, lv: 4, cost: 120, wt: 40, a: 5, b: 0, c: 0},
+    {name: "Visored Helm", cat: 4, pic: 139, lv: 11, cost: 450, wt: 60, a: 9, b: 0, c: 0},
+    {name: "Work Gloves", cat: 5, pic: 140, lv: 1, cost: 20, wt: 5, a: 1, b: 0, c: 0},
+    {name: "Steel Gauntlets", cat: 5, pic: 140, lv: 9, cost: 280, wt: 25, a: 5, b: 0, c: 0},
+    {name: "Soft Boots", cat: 6, pic: 141, lv: 0, cost: 18, wt: 15, a: 2, b: 0, c: 0},
+    {name: "Hobnail Boots", cat: 6, pic: 141, lv: 6, cost: 120, wt: 40, a: 5, b: 0, c: 0},
+    {name: "Ring of Bark", cat: 7, pic: 142, lv: 3, cost: 350, wt: 2, a: 8, b: 0, c: 0, eff: 'ward},
+    {name: "Ring of Slow Bread", cat: 7, pic: 142, lv: 2, cost: 250, wt: 2, a: 0, b: 0, c: 0, eff: 'slowfood},
+    {name: "Ring of Open Hands", cat: 7, pic: 142, lv: 7, cost: 900, wt: 2, a: 0, b: 0, c: 0, eff: 'freeact},
+    {name: "Ring of the Ox", cat: 7, pic: 142, lv: 9, cost: 1100, wt: 2, a: 3, b: 0, c: 0, eff: 'might},
+    {name: "Ring of Mending", cat: 7, pic: 142, lv: 11, cost: 1600, wt: 2, a: 0, b: 0, c: 0, eff: 'regen},
+    {name: "Ring of Hurry", cat: 7, pic: 142, lv: 17, cost: 6500, wt: 2, a: 4, b: 0, c: 0, eff: 'speed},
+    {name: "Amulet of Watching", cat: 8, pic: 143, lv: 8, cost: 1200, wt: 3, a: 0, b: 0, c: 0, eff: 'seeing},
+    {name: "Amulet of the Kiln", cat: 8, pic: 143, lv: 6, cost: 700, wt: 3, a: 0, b: 0, c: 0, eff: 'nofire},
+    {name: "Amulet of the Thaw", cat: 8, pic: 143, lv: 6, cost: 700, wt: 3, a: 0, b: 0, c: 0, eff: 'nocold},
+    {name: "Amulet of Quiet Lungs", cat: 8, pic: 143, lv: 5, cost: 500, wt: 3, a: 0, b: 0, c: 0, eff: 'nopoison},
+    {name: "Pitch Torch", cat: 9, pic: 144, lv: 0, cost: 3, wt: 25, a: 2, b: 2500, c: 0},
+    {name: "Brass Lantern", cat: 9, pic: 145, lv: 3, cost: 140, wt: 40, a: 3, b: 9000, c: 0},
+    {name: "Wickless Lamp", cat: 9, pic: 145, lv: 14, cost: 3000, wt: 30, a: 4, b: 0, c: 0},
+    {name: "Arrow", cat: 10, pic: 132, lv: 0, cost: 1, wt: 2, a: 1, b: 7, c: 1},
+    {name: "Barbed Arrow", cat: 10, pic: 132, lv: 7, cost: 4, wt: 2, a: 2, b: 6, c: 1},
+    {name: "Sling Stone", cat: 10, pic: 133, lv: 0, cost: 1, wt: 3, a: 1, b: 5, c: 2},
+    {name: "Lead Shot", cat: 10, pic: 133, lv: 5, cost: 3, wt: 4, a: 2, b: 4, c: 2},
+    {name: "Mending", cat: 11, pic: 147, lv: 0, cost: 22, wt: 4, a: 0, b: 0, c: 20, eff: 'heal},
+    {name: "Greater Mending", cat: 11, pic: 147, lv: 5, cost: 110, wt: 4, a: 0, b: 0, c: 70, eff: 'heal},
+    {name: "Whole Health", cat: 11, pic: 147, lv: 13, cost: 550, wt: 4, a: 0, b: 0, c: 350, eff: 'healall},
+    {name: "Clear Water", cat: 11, pic: 147, lv: 1, cost: 30, wt: 4, a: 0, b: 0, c: 0, eff: 'cure},
+    {name: "Deep Breath", cat: 11, pic: 147, lv: 4, cost: 120, wt: 4, a: 0, b: 0, c: 40, eff: 'mana},
+    {name: "Quicksilver Legs", cat: 11, pic: 147, lv: 6, cost: 90, wt: 4, a: 0, b: 0, c: 25, eff: 'haste},
+    {name: "Bold Heart", cat: 11, pic: 147, lv: 2, cost: 35, wt: 4, a: 0, b: 0, c: 30, eff: 'hero},
+    {name: "Hill Strength", cat: 11, pic: 147, lv: 9, cost: 500, wt: 4, a: 0, b: 0, c: 0, eff: 'gain0},
+    {name: "Bright Thought", cat: 11, pic: 147, lv: 9, cost: 500, wt: 4, a: 0, b: 0, c: 1, eff: 'gain1},
+    {name: "Steady Faith", cat: 11, pic: 147, lv: 9, cost: 500, wt: 4, a: 0, b: 0, c: 2, eff: 'gain2},
+    {name: "Cat's Feet", cat: 11, pic: 147, lv: 9, cost: 500, wt: 4, a: 0, b: 0, c: 3, eff: 'gain3},
+    {name: "Iron Belly", cat: 11, pic: 147, lv: 9, cost: 500, wt: 4, a: 0, b: 0, c: 4, eff: 'gain4},
+    {name: "Old Memories", cat: 11, pic: 147, lv: 12, cost: 900, wt: 4, a: 0, b: 0, c: 0, eff: 'gainxp},
+    {name: "Nettle Brew", cat: 11, pic: 147, lv: 1, cost: 0, wt: 4, a: 0, b: 0, c: 12, eff: 'poison},
+    {name: "Marsh Gin", cat: 11, pic: 147, lv: 1, cost: 5, wt: 4, a: 0, b: 0, c: 12, eff: 'confuse},
+    {name: "Pillow Syrup", cat: 11, pic: 147, lv: 3, cost: 0, wt: 4, a: 0, b: 0, c: 6, eff: 'doze},
+    {name: "Lamplight", cat: 12, pic: 155, lv: 0, cost: 15, wt: 1, a: 0, b: 0, c: 10, eff: 'light},
+    {name: "Naming", cat: 12, pic: 155, lv: 0, cost: 45, wt: 1, a: 0, b: 0, c: 0, eff: 'identify},
+    {name: "the Homeward Bell", cat: 12, pic: 155, lv: 1, cost: 110, wt: 1, a: 0, b: 0, c: 0, eff: 'recall},
+    {name: "Short Steps", cat: 12, pic: 155, lv: 1, cost: 25, wt: 1, a: 0, b: 0, c: 9, eff: 'blink},
+    {name: "Long Steps", cat: 12, pic: 155, lv: 3, cost: 60, wt: 1, a: 0, b: 0, c: 0, eff: 'teleport},
+    {name: "Cartography", cat: 12, pic: 155, lv: 3, cost: 75, wt: 1, a: 0, b: 0, c: 0, eff: 'mapping},
+    {name: "Gold Fever", cat: 12, pic: 155, lv: 2, cost: 35, wt: 1, a: 0, b: 0, c: 0, eff: 'detgold},
+    {name: "Edge Whetting", cat: 12, pic: 155, lv: 4, cost: 160, wt: 1, a: 0, b: 0, c: 0, eff: 'enchweap},
+    {name: "Plate Hammering", cat: 12, pic: 155, lv: 4, cost: 160, wt: 1, a: 0, b: 0, c: 0, eff: 'encharm},
+    {name: "Curse Lifting", cat: 12, pic: 155, lv: 3, cost: 90, wt: 1, a: 0, b: 0, c: 0, eff: 'uncurse},
+    {name: "Daybreak", cat: 12, pic: 155, lv: 8, cost: 240, wt: 1, a: 0, b: 0, c: 55, eff: 'dawn},
+    {name: "Night Company", cat: 12, pic: 155, lv: 3, cost: 0, wt: 1, a: 0, b: 0, c: 0, eff: 'summon},
+    {name: "Loud Knocking", cat: 12, pic: 155, lv: 2, cost: 0, wt: 1, a: 0, b: 0, c: 0, eff: 'wake},
+    {name: "Sparks", cat: 13, pic: 156, lv: 2, cost: 180, wt: 8, a: 8, b: 8, c: 14, eff: 'bolt_magic},
+    {name: "Rime", cat: 13, pic: 156, lv: 6, cost: 420, wt: 8, a: 6, b: 6, c: 34, eff: 'bolt_cold},
+    {name: "Cinders", cat: 13, pic: 156, lv: 9, cost: 700, wt: 8, a: 5, b: 5, c: 48, eff: 'bolt_fire},
+    {name: "Lullabies", cat: 13, pic: 156, lv: 3, cost: 200, wt: 8, a: 7, b: 6, c: 0, eff: 'bolt_sleep},
+    {name: "Rock Rot", cat: 13, pic: 156, lv: 5, cost: 350, wt: 8, a: 8, b: 6, c: 0, eff: 'dig},
+    {name: "Furnaces", cat: 13, pic: 156, lv: 14, cost: 1700, wt: 8, a: 4, b: 4, c: 85, eff: 'ball_fire},
+    {name: "Travel Loaf", cat: 14, pic: 157, lv: 0, cost: 5, wt: 8, a: 4500, b: 0, c: 0},
+    {name: "Honey Cake", cat: 14, pic: 157, lv: 4, cost: 18, wt: 5, a: 7000, b: 0, c: 5, eff: 'heal},
+    {name: "Flask of Lamp Oil", cat: 17, pic: 146, lv: 0, cost: 6, wt: 10, a: 4500, b: 0, c: 0},
+    {name: "gold", cat: 15, pic: 158, lv: 0, cost: 1, wt: 0, a: 0, b: 0, c: 0},
+    {name: "Cave Garnet", cat: 16, pic: 159, lv: 3, cost: 120, wt: 1, a: 0, b: 0, c: 0},
+    {name: "Deep Emerald", cat: 16, pic: 159, lv: 9, cost: 480, wt: 1, a: 0, b: 0, c: 0}
+]);
+
+DefConst('kHvMons, [
+    {name: "Cellar Rat", pic: 166, lv: 1, hn: 1, hs: 5, spd: 10, ac: 4, dn: 1, ds: 3, hits: 1, freq: 0, xp: 2, txt: "It has eaten better than you this winter."},
+    {name: "Pale Grub", pic: 167, lv: 1, hn: 2, hs: 4, spd: 6, ac: 2, dn: 1, ds: 4, hits: 1, freq: 0, xp: 2, txt: "Soft, blind and surprisingly bitey."},
+    {name: "Wick Moth", pic: 168, lv: 1, hn: 1, hs: 4, spd: 13, ac: 8, dn: 1, ds: 1, hits: 1, freq: 0, xp: 3, eff: 'snuff, erratic: true, txt: "Drinks the light out of lamps."},
+    {name: "Tin Beetle", pic: 169, lv: 2, hn: 2, hs: 6, spd: 8, ac: 18, dn: 1, ds: 5, hits: 1, freq: 0, xp: 5, txt: "Miners once wore the shells as buttons."},
+    {name: "Candle Thief", pic: 170, lv: 2, hn: 2, hs: 6, spd: 11, ac: 10, dn: 1, ds: 4, hits: 1, freq: 0, xp: 7, eff: 'steal, loot: true, opens: true, txt: "Takes your purse and wishes you a good evening."},
+    {name: "Soot Bat", pic: 171, lv: 3, hn: 2, hs: 5, spd: 18, ac: 12, dn: 1, ds: 4, hits: 1, freq: 0, xp: 7, erratic: true, txt: "A scrap of chimney with teeth."},
+    {name: "Gloomcap", pic: 172, lv: 3, hn: 4, hs: 5, spd: 10, ac: 4, dn: 1, ds: 5, hits: 1, freq: 0, xp: 7, eff: 'confuse, still: true, nosleep: true, txt: "Its spores make the walls seem friendly."},
+    {name: "Knocker", pic: 173, lv: 4, hn: 3, hs: 6, spd: 10, ac: 14, dn: 1, ds: 8, hits: 1, freq: 0, xp: 9, pack: true, opens: true, loot: true, txt: "The tapping in the walls was never the timbers."},
+    {name: "Lint Louse", pic: 174, lv: 5, hn: 1, hs: 5, spd: 11, ac: 8, dn: 1, ds: 2, hits: 1, freq: 0, xp: 2, breeds: true, txt: "There is never just one."},
+    {name: "Drip Slime", pic: 175, lv: 5, hn: 5, hs: 6, spd: 7, ac: 6, dn: 1, ds: 8, hits: 1, freq: 0, xp: 12, eff: 'acid, txt: "It is slowly eating the mine, and is open to dessert."},
+    {name: "Slag Hound", pic: 176, lv: 6, hn: 3, hs: 7, spd: 13, ac: 16, dn: 1, ds: 8, hits: 1, freq: 0, xp: 14, pack: true, txt: "Furnace-bred. They hunt together."},
+    {name: "Knocker Shotfirer", pic: 177, lv: 6, hn: 4, hs: 6, spd: 10, ac: 15, dn: 1, ds: 7, hits: 1, freq: 4, xp: 16, spell: 'stone, loot: true, opens: true, txt: "Throws first and lights the fuse second."},
+    {name: "Needle Spider", pic: 178, lv: 7, hn: 4, hs: 7, spd: 12, ac: 20, dn: 1, ds: 7, hits: 2, freq: 0, xp: 20, eff: 'poison, txt: "Legs like knitting, and it is knitting you."},
+    {name: "Rattlebones", pic: 179, lv: 7, hn: 5, hs: 8, spd: 10, ac: 22, dn: 1, ds: 10, hits: 1, freq: 0, xp: 20, undead: true, nosleep: true, nocold: true, opens: true, txt: "A miner still working his last shift."},
+    {name: "Lantern Wisp", pic: 180, lv: 8, hn: 4, hs: 7, spd: 15, ac: 26, dn: 1, ds: 6, hits: 1, freq: 6, xp: 24, eff: 'blind, spell: 'blink, erratic: true, nosleep: true, nofire: true, txt: "Follow it and nobody will follow you."},
+    {name: "Cave Adder", pic: 181, lv: 8, hn: 5, hs: 7, spd: 11, ac: 28, dn: 1, ds: 10, hits: 1, freq: 0, xp: 24, eff: 'poison, txt: "Patient, and bright as a warning."},
+    {name: "Salt Golem", pic: 182, lv: 9, hn: 8, hs: 9, spd: 7, ac: 34, dn: 2, ds: 9, hits: 1, freq: 0, xp: 34, nosleep: true, nofire: true, nocold: true, txt: "Swept together by something that wanted company."},
+    {name: "Ember Slime", pic: 183, lv: 9, hn: 7, hs: 7, spd: 8, ac: 14, dn: 2, ds: 6, hits: 1, freq: 0, xp: 32, eff: 'fire, nofire: true, txt: "A puddle of bad temper."},
+    {name: "Hexer", pic: 184, lv: 10, hn: 6, hs: 7, spd: 10, ac: 22, dn: 1, ds: 8, hits: 1, freq: 3, xp: 45, spell: 'hex, loot: true, opens: true, txt: "Knows your name and mispronounces it on purpose."},
+    {name: "Hungry Coffer", pic: 185, lv: 10, hn: 9, hs: 8, spd: 11, ac: 30, dn: 2, ds: 9, hits: 2, freq: 0, xp: 50, still: true, nosleep: true, loot: true, txt: "Most chests are not this pleased to see you."},
+    {name: "Frost Hound", pic: 186, lv: 11, hn: 6, hs: 7, spd: 13, ac: 26, dn: 2, ds: 5, hits: 1, freq: 9, xp: 48, eff: 'cold, spell: 'breath_cold, pack: true, nocold: true, txt: "Its breath settles as snow."},
+    {name: "Grave Digger", pic: 187, lv: 11, hn: 10, hs: 8, spd: 9, ac: 26, dn: 2, ds: 8, hits: 1, freq: 0, xp: 48, undead: true, digs: true, opens: true, nosleep: true, txt: "Walls are only a suggestion to him."},
+    {name: "Staring Orb", pic: 188, lv: 12, hn: 11, hs: 8, spd: 9, ac: 16, dn: 1, ds: 6, hits: 1, freq: 4, xp: 60, eff: 'hold, spell: 'gaze, still: true, nosleep: true, txt: "It has not blinked since the mine opened."},
+    {name: "Weeping Shade", pic: 189, lv: 13, hn: 8, hs: 8, spd: 11, ac: 34, dn: 2, ds: 6, hits: 1, freq: 0, xp: 85, eff: 'drain, undead: true, ghost: true, nosleep: true, nocold: true, opens: true, loot: true, txt: "It remembers being warm and wants yours."},
+    {name: "Iron Knocker", pic: 190, lv: 13, hn: 10, hs: 9, spd: 10, ac: 48, dn: 2, ds: 9, hits: 1, freq: 0, xp: 72, pack: true, opens: true, loot: true, txt: "Drilled, armoured and very organised."},
+    {name: "Cinder Drake", pic: 191, lv: 14, hn: 14, hs: 9, spd: 11, ac: 42, dn: 2, ds: 10, hits: 2, freq: 8, xp: 130, spell: 'breath_fire, nofire: true, loot: true, txt: "Young, proud and full of fire."},
+    {name: "Widow Spider", pic: 192, lv: 14, hn: 10, hs: 8, spd: 14, ac: 38, dn: 2, ds: 7, hits: 2, freq: 0, xp: 95, eff: 'poison, txt: "She wears the mourning in advance."},
+    {name: "Bone Captain", pic: 193, lv: 15, hn: 14, hs: 9, spd: 10, ac: 48, dn: 3, ds: 8, hits: 1, freq: 9, xp: 230, spell: 'summon, undead: true, nocold: true, opens: true, loot: true, nosleep: true, unique: true, txt: "The crew went down with him. They still take orders."},
+    {name: "Basalt Golem", pic: 194, lv: 16, hn: 18, hs: 10, spd: 8, ac: 58, dn: 4, ds: 8, hits: 1, freq: 0, xp: 150, nosleep: true, nofire: true, nocold: true, txt: "Older than the mine and unimpressed by it."},
+    {name: "Storm Wisp", pic: 195, lv: 16, hn: 9, hs: 9, spd: 17, ac: 46, dn: 2, ds: 7, hits: 1, freq: 4, xp: 150, spell: 'spark, erratic: true, nosleep: true, txt: "A thundercloud that lost its sky."},
+    {name: "Deep Hexer", pic: 196, lv: 17, hn: 12, hs: 9, spd: 11, ac: 40, dn: 2, ds: 7, hits: 1, freq: 3, xp: 220, spell: 'deephex, loot: true, opens: true, txt: "Speaks for the thing at the bottom."},
+    {name: "Rime Drake", pic: 197, lv: 17, hn: 18, hs: 10, spd: 11, ac: 52, dn: 3, ds: 9, hits: 2, freq: 8, xp: 260, spell: 'breath_cold, nocold: true, loot: true, txt: "Winter with wings."},
+    {name: "Empty Warden", pic: 198, lv: 18, hn: 18, hs: 10, spd: 11, ac: 66, dn: 4, ds: 8, hits: 2, freq: 0, xp: 270, undead: true, nosleep: true, loot: true, nocold: true, opens: true, txt: "The armour kept its oath. Nobody is in it."},
+    {name: "Night Adder", pic: 199, lv: 18, hn: 14, hs: 9, spd: 15, ac: 50, dn: 3, ds: 8, hits: 1, freq: 0, xp: 210, eff: 'poison, txt: "You hear it only when it wants you to."},
+    {name: "Acolyte of the Unlit", pic: 201, lv: 19, hn: 15, hs: 9, spd: 11, ac: 48, dn: 3, ds: 7, hits: 1, freq: 4, xp: 260, eff: 'snuff, spell: 'deephex, pack: true, loot: true, opens: true, txt: "Carries a candle that burns black."},
+    {name: "Elder Cinder Drake", pic: 200, lv: 19, hn: 28, hs: 11, spd: 12, ac: 62, dn: 4, ds: 10, hits: 2, freq: 7, xp: 520, spell: 'breath_fire, nofire: true, loot: true, txt: "The furnace the others were lit from."},
+    {name: "Old Pinch", pic: 202, lv: 5, hn: 8, hs: 8, spd: 13, ac: 22, dn: 1, ds: 8, hits: 2, freq: 0, xp: 60, eff: 'steal, loot: true, unique: true, opens: true, txt: "Every thief in Candlewick owes him money."},
+    {name: "Foreman Grist", pic: 203, lv: 8, hn: 14, hs: 9, spd: 11, ac: 30, dn: 2, ds: 9, hits: 2, freq: 12, xp: 160, spell: 'summon, loot: true, unique: true, opens: true, txt: "He still docks pay for lateness, breathing and dying."},
+    {name: "Mother Needle", pic: 204, lv: 13, hn: 20, hs: 10, spd: 13, ac: 44, dn: 3, ds: 7, hits: 2, freq: 0, xp: 420, eff: 'poison, loot: true, unique: true, nosleep: true, txt: "Every web in the dark leads back to her."},
+    {name: "Ummoth, the Unlit", pic: 205, lv: 20, hn: 60, hs: 14, spd: 13, ac: 72, dn: 5, ds: 9, hits: 2, freq: 4, xp: 5000, eff: 'drain, spell: 'unlit, unique: true, loot: true, nosleep: true, nofire: true, nocold: true, ghost: true, txt: "The dark under the dark. It was asleep until we dug."}
+]);
+
+DefConst('kHvStaples, [[84, 42, 86, 43, 45, 47], [0, 2, 4, 11, 12, 45], [15, 16, 22, 25, 28, 30], [49, 52], [65, 66, 67, 68], [49, 74]]);
+
+DefConst('kHvKGold, 87);
+
+DefConst('kHvKGarnet, 88);
+
+DefConst('kHvKEmerald, 89);
+
+DefConst('kHvKTorch, 42);
+
+DefConst('kHvKLantern, 43);
+
+DefConst('kHvKLoaf, 84);
+
+DefConst('kHvKMending, 49);
+
+DefConst('kHvKBell, 67);
+
+DefConst('kHvKNaming, 66);
+
+DefConst('kHvKBoots, 30);
+
+DefConst('kHvKSword, 2);
+
+DefConst('kHvKJack, 16);
+
+DefConst('kHvKBuckler, 22);
+
+DefConst('kHvKStaff, 1);
+
+DefConst('kHvKRobe, 15);
+
+DefConst('kHvKLamplight, 65);
+
+DefConst('kHvKDagger, 0);
+
+DefConst('kHvKShortSteps, 68);
+
+DefConst('kHvKSling, 11);
+
+DefConst('kHvKStone, 47);
+
+DefConst('kHvKHuntBow, 12);
+
+DefConst('kHvKArrow, 45);
+
+DefConst('kHvKShot, 48);
+
+DefConst('kHvMBones, 13);
+
+DefConst('kHvMUmmoth, 39);
+
+DefConst('kHvNeed, [0, 100, 459, 1121, 2111, 3449, 5151, 7231, 9700, 12569, 15848, 19546, 23670, 28227, 33226, 38672, 44572, 50931, 57756, 65051, 72822, 81074, 89811, 99037, 108758, 118978, 129700, 140928, 152667, 164920, 177691]);
+
+DefConst('kHvSightCell, [
+    82, 96, 98, 112, 81, 83, 111, 113, 67, 95, 99, 127, 66, 68, 80, 84, 110, 114, 126, 128,
+    65, 69, 125, 129, 52, 94, 100, 142, 51, 53, 79, 85, 109, 115, 141, 143, 50, 54, 64, 70,
+    124, 130, 140, 144, 49, 55, 139, 145, 37, 93, 101, 157, 36, 38, 78, 86, 108, 116, 156, 158,
+    35, 39, 63, 71, 123, 131, 155, 159, 34, 40, 48, 56, 138, 146, 154, 160, 33, 41, 153, 161,
+    22, 92, 102, 172, 21, 23, 77, 87, 107, 117, 171, 173, 20, 24, 62, 72, 122, 132, 170, 174,
+    19, 25, 47, 57, 137, 147, 169, 175, 18, 26, 32, 42, 152, 162, 168, 176, 17, 27, 167, 177,
+    7, 91, 103, 187, 6, 8, 76, 88, 106, 118, 186, 188, 5, 9, 61, 73, 121, 133, 185, 189,
+    4, 10, 46, 58, 136, 148, 184, 190, 3, 11, 31, 43, 151, 163, 183, 191, 2, 12, 16, 28,
+    166, 178, 182, 192, 1, 13, 181, 193, 90, 104, 75, 89, 105, 119, 60, 74, 120, 134, 45, 59,
+    135, 149, 30, 44, 150, 164, 15, 29, 165, 179, 0, 14, 180, 194
+]);
+
+DefConst('kHvSightVia, [
+    97, 97, 97, 97, 97, 97, 97, 97, 82, 96, 98, 112, 81, 83, 81, 83, 111, 113, 111, 113,
+    81, 83, 111, 113, 67, 95, 99, 127, 66, 68, 80, 84, 110, 114, 126, 128, 66, 68, 80, 84,
+    110, 114, 126, 128, 65, 69, 125, 129, 52, 94, 100, 142, 51, 53, 79, 85, 109, 115, 141, 143,
+    50, 54, 64, 70, 124, 130, 140, 144, 50, 54, 64, 70, 124, 130, 140, 144, 49, 55, 139, 145,
+    37, 93, 101, 157, 36, 38, 78, 86, 108, 116, 156, 158, 35, 39, 63, 71, 123, 131, 155, 159,
+    35, 39, 63, 71, 123, 131, 155, 159, 34, 40, 48, 56, 138, 146, 154, 160, 33, 41, 153, 161,
+    22, 92, 102, 172, 21, 23, 77, 87, 107, 117, 171, 173, 20, 24, 62, 72, 122, 132, 170, 174,
+    19, 25, 47, 57, 137, 147, 169, 175, 19, 25, 47, 57, 137, 147, 169, 175, 18, 26, 32, 42,
+    152, 162, 168, 176, 17, 27, 167, 177, 91, 103, 76, 88, 106, 118, 61, 73, 121, 133, 46, 58,
+    136, 148, 46, 58, 136, 148, 31, 43, 151, 163, 16, 28, 166, 178
+]);
+
+DefConst('kHvSightAlt, [
+    97, 97, 97, 97, 97, 97, 97, 97, 82, 96, 98, 112, 82, 82, 96, 98, 96, 98, 112, 112,
+    81, 83, 111, 113, 67, 95, 99, 127, 67, 67, 95, 99, 95, 99, 127, 127, 65, 69, 65, 69,
+    125, 129, 125, 129, 65, 69, 125, 129, 52, 94, 100, 142, 52, 52, 94, 100, 94, 100, 142, 142,
+    51, 53, 79, 85, 109, 115, 141, 143, 49, 55, 49, 55, 139, 145, 139, 145, 49, 55, 139, 145,
+    37, 93, 101, 157, 37, 37, 93, 101, 93, 101, 157, 157, 36, 38, 78, 86, 108, 116, 156, 158,
+    34, 40, 48, 56, 138, 146, 154, 160, 33, 41, 33, 41, 153, 161, 153, 161, 33, 41, 153, 161,
+    22, 92, 102, 172, 22, 22, 92, 102, 92, 102, 172, 172, 21, 23, 77, 87, 107, 117, 171, 173,
+    20, 24, 62, 72, 122, 132, 170, 174, 18, 26, 32, 42, 152, 162, 168, 176, 17, 27, 17, 27,
+    167, 177, 167, 177, 17, 27, 167, 177, 91, 103, 91, 103, 91, 103, 76, 88, 106, 118, 61, 73,
+    121, 133, 31, 43, 151, 163, 16, 28, 166, 178, 1, 13, 181, 193
+]);
+
+DefConst('kHvSightStep, [
+    -96, -1, 1, 96, -97, -95, 95, 97, -192, -2, 2, 192, -193, -191, -98, -94, 94, 98, 191, 193,
+    -194, -190, 190, 194, -288, -3, 3, 288, -289, -287, -99, -93, 93, 99, 287, 289, -290, -286, -195, -189,
+    189, 195, 286, 290, -291, -285, 285, 291, -384, -4, 4, 384, -385, -383, -100, -92, 92, 100, 383, 385,
+    -386, -382, -196, -188, 188, 196, 382, 386, -387, -381, -292, -284, 284, 292, 381, 387, -388, -380, 380, 388,
+    -480, -5, 5, 480, -481, -479, -101, -91, 91, 101, 479, 481, -482, -478, -197, -187, 187, 197, 478, 482,
+    -483, -477, -293, -283, 283, 293, 477, 483, -484, -476, -389, -379, 379, 389, 476, 484, -485, -475, 475, 485,
+    -576, -6, 6, 576, -577, -575, -102, -90, 90, 102, 575, 577, -578, -574, -198, -186, 186, 198, 574, 578,
+    -579, -573, -294, -282, 282, 294, 573, 579, -580, -572, -390, -378, 378, 390, 572, 580, -581, -571, -486, -474,
+    474, 486, 571, 581, -582, -570, 570, 582, -7, 7, -103, -89, 89, 103, -199, -185, 185, 199, -295, -281,
+    281, 295, -391, -377, 377, 391, -487, -473, 473, 487, -583, -569, 569, 583
+]);
+
+DefConst('kHvSolid, [nil, true, true, true, true, true, nil, true, true, true, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, true, true, true, true, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil]);
+
+DefConst('kHvOpaque, [nil, true, true, true, true, true, nil, true, true, true, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, true, true, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil]);
+
+DefConst('kHvRock, [nil, true, true, true, nil, nil, nil, true, nil, true, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil]);
+
+DefConst('kHvPicOf, [0, 0, 0, 0, 10, 8, 9, 0, 8, 0, 11, 12, 13, 14, 15, 16, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 108, 109, 110, 111, 112, 113, 114, 0, 0, 0, 115, 116, 117, 118, 119, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+DefConst('kHvPicTownDown, 121);
+
+DefConst('kHvPicPotion, 147);
+
+DefConst('kHvPicFire, 206);
+
+DefConst('kHvPicCold, 207);
+
+DefConst('kHvPicBolt, 208);
+
+DefConst('kHvPicMagic, 209);
+
+DefConst('kHvPicStone, 133);
+
+DefConst('kHvPicLamp, 145);
+
+DefConst('kHvPicGrave, 210);
+
+DefConst('kHvCast, [205, 200, 184, 173, 179, 188, 161, 162, 163, 164, 165, 145]);
+
+DefConst('kHvBlank, MakeBinaryFromHex(
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000", 'binary));

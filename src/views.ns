@@ -1,0 +1,325 @@
+// =====================================================================
+//  NewtonDelve  -  NewtonScript source for NTK 1.6.x
+//  Target: MessagePad 2000/2100 (Newton OS 2.1), works in Einstein.
+//
+//  The Newton version of HollyDelve: a town on top, a mine underneath,
+//  and one life to get to the bottom of it.
+//
+//  HOW TO BUILD: see README.md.  NewtonDelve.ns and NewtonDelve.f are
+//  put together from src/ by pkg/join.py; change the files in src/.
+//  The text file goes ABOVE the layout in the NTK project, and the
+//  layout's base view (a plain clView) gets this one-line afterScript:
+//
+//      foreach slot, val in kHvBase do thisView.(slot) := val;
+//
+//  Plain ASCII on purpose (NTK reads MacRoman text files).
+//  Everything is counted in whole numbers.  Experience is in tenths,
+//  creatures' energy in hundredths of a turn.
+// =====================================================================
+
+// Version shown in About. Bumped with every change; see CHANGELOG.md.
+DefConst('kHvVersion, "1.0.0");
+
+DefConst('kHvFrameStyle, {penSize: 2, penPattern: vfBlack, fillPattern: vfWhite});
+DefConst('kHvDarkStyle,  {penSize: 1, penPattern: vfBlack, fillPattern: vfBlack});
+DefConst('kHvWhiteStyle, {penSize: 1, penPattern: vfBlack, fillPattern: vfWhite});
+DefConst('kHvGrayStyle,  {penSize: 1, penPattern: vfGray, fillPattern: vfGray});
+DefConst('kHvPaleStyle,  {penSize: 1, penPattern: vfLtGray, fillPattern: vfLtGray});
+DefConst('kHvLineStyle,  {penSize: 1, penPattern: vfBlack});
+DefConst('kHvGrayLine,   {penSize: 1, penPattern: vfGray});
+DefConst('kHvAimStyle,   {penSize: 4, penPattern: vfWhite});
+DefConst('kHvThickLine,  {penSize: 2, penPattern: vfBlack});
+
+// the eight directions, clockwise from up, and what they add to a cell number
+DefConst('kHvDirX, [0, 1, 1, 1, 0, -1, -1, -1]);
+DefConst('kHvDirY, [-1, -1, 0, 1, 1, 1, 0, -1]);
+DefConst('kHvWalkOrder, [0, 2, 4, 6, 1, 3, 5, 7]);     // straight before slanting
+DefConst('kHvStep, [-96, -95, 1, 97, 96, 95, -1, -97]);
+
+DefConst('kHvBottom, 20);            // the deepest level
+DefConst('kHvMaxLevel, 30);          // of a delver
+DefConst('kHvMaxPack, 22);
+DefConst('kHvRows, 8);               // rows in a list window
+
+DefConst('kHvHelpPages, [
+    "Candlewick's mine broke into something old, and now lamps go out by themselves. Twenty levels down lies Ummoth, the Unlit. Put an end to it, and bring back some gold.\n\nTap a cell to walk there. Tap a creature beside you to fight it, or one further off to see what it is. Tap yourself to wait a turn.\n\nAnything you tap stops a walk or a rest.",
+    "Explore: walk on until something happens\nRest: until healed or disturbed\nStairs: use them, or walk to known ones\nSearch: for hidden doors and traps\nPack, Worn: use, drop, put on, take off\nCast, Fire: then tap a target, or tap the button again for the marked one\nDig: then tap the side to dig\nLook: what is in view\nMap: tap a place on it to walk there",
+    "Walk into a shop's door to trade. Buy light, food and a Scroll of the Homeward Bell: it takes you home, and back down again.\n\nLamps burn down. Lanterns take oil; torches have to be replaced.\n\nThe first blow on a sleeping creature always lands, and lands hard.\n\nFight packs in a corridor. Kill thieves quickly and you get your gold back.",
+    "Unknown potions and scrolls usually name themselves when used. Most are kind.\n\nWith a pick in hand, tap the rock beside you to dig. Some veins gleam with gold.\n\nDeath is final. The game saves itself when you change level and when you close it."
+]);
+
+DefConst('kHvAboutText,
+    "Version " & kHvVersion & "\nThe Newton version of HollyDelve\n\n(C) 2026 - Marisa Giancarla\ninfo@newtoncity.org\nhttps://newtoncity.org");
+
+DefConst('kHvWinText,
+    "Ummoth comes apart like smoke in a draught, and somewhere far above you every lamp in Candlewick lights itself.\n\nYou have done what you came to do. The mine is only a mine again.\n\nYou may go on delving for as long as you like, or walk home and be insufferable about it.");
+
+// ---------------------------------------------------------------------
+//  Child view templates
+// ---------------------------------------------------------------------
+
+DefConst('kHvText, {
+    _proto: protoStaticText,
+    text: "",
+    viewFont: ROM_fontSystem9,
+    viewJustify: vjLeftH,
+    boxKey: 'status,
+    viewSetupFormScript: func() self.viewBounds := hvBase:Layout().(self.boxKey),
+    viewSetupDoneScript: func() hvBase.views.(self.boxKey) := self
+});
+DefConst('kHvStatusView, {_proto: kHvText, boxKey: 'status,
+    viewFont: ROM_fontSystem10Bold, viewJustify: vjCenterH + oneLineOnly});
+DefConst('kHvHealthView, {_proto: kHvText, boxKey: 'healthT, text: "Health"});
+DefConst('kHvManaView,   {_proto: kHvText, boxKey: 'manaT, text: "Mana"});
+DefConst('kHvInfoView,   {_proto: kHvText, boxKey: 'info});
+DefConst('kHvLogView,    {_proto: kHvText, boxKey: 'logBox});
+
+DefConst('kHvCanvas, {
+    viewClass: clView,
+    viewFlags: vVisible + vClickable,
+    viewFormat: vfNone,
+    boxKey: 'board,
+    viewSetupFormScript: func() self.viewBounds := hvBase:Layout().(self.boxKey),
+    viewSetupDoneScript: func() hvBase.views.(self.boxKey) := self,
+    viewDrawScript: func() hvBase:DrawCanvas(self, self.boxKey),
+    viewClickScript: func(unit)
+    begin
+        hvBase:CanvasTap(self, self.boxKey, GetPoint(firstX, unit), GetPoint(firstY, unit));
+        true;
+    end
+});
+DefConst('kHvBoardView,  {_proto: kHvCanvas, boxKey: 'board});
+DefConst('kHvHealthBar,  {_proto: kHvCanvas, boxKey: 'healthBar});
+DefConst('kHvManaBar,    {_proto: kHvCanvas, boxKey: 'manaBar});
+
+DefConst('kHvButton, {
+    _proto: protoTextButton,
+    text: "",
+    slot: 0,
+    cmd: nil,
+    viewSetupFormScript: func() self.viewBounds := hvBase:Layout().btns[self.slot],
+    viewSetupDoneScript: func() hvBase.views.(self.cmd) := self,
+    buttonClickScript: func() hvBase:Command(self.cmd)
+});
+DefConst('kHvBtn0,  {_proto: kHvButton, slot: 0,  cmd: 'explore, text: "Explore"});
+DefConst('kHvBtn1,  {_proto: kHvButton, slot: 1,  cmd: 'rest,    text: "Rest"});
+DefConst('kHvBtn2,  {_proto: kHvButton, slot: 2,  cmd: 'stairs,  text: "Stairs"});
+DefConst('kHvBtn3,  {_proto: kHvButton, slot: 3,  cmd: 'search,  text: "Search"});
+DefConst('kHvBtn4,  {_proto: kHvButton, slot: 4,  cmd: 'pack,    text: "Pack"});
+DefConst('kHvBtn5,  {_proto: kHvButton, slot: 5,  cmd: 'worn,    text: "Worn"});
+DefConst('kHvBtn6,  {_proto: kHvButton, slot: 6,  cmd: 'cast,    text: "Cast"});
+DefConst('kHvBtn7,  {_proto: kHvButton, slot: 7,  cmd: 'fire,    text: "Fire"});
+DefConst('kHvBtn8,  {_proto: kHvButton, slot: 8,  cmd: 'dig,     text: "Dig"});
+DefConst('kHvBtn9,  {_proto: kHvButton, slot: 9,  cmd: 'look,    text: "Look"});
+DefConst('kHvBtn10, {_proto: kHvButton, slot: 10, cmd: 'map,     text: "Map"});
+DefConst('kHvBtn11, {_proto: kHvButton, slot: 11, cmd: 'me,      text: "Me"});
+DefConst('kHvBtn12, {_proto: kHvButton, slot: 12, cmd: 'newGame, text: "New"});
+DefConst('kHvBtn13, {_proto: kHvButton, slot: 13, cmd: 'journal, text: "Log"});
+DefConst('kHvBtn14, {_proto: kHvButton, slot: 14, cmd: 'hall,    text: "Hall"});
+
+// The standard "i" button in the lower left corner
+DefConst('kHvInfoButton, {
+    _proto: protoInfoButton,
+    viewFlags: vVisible + vClickable,
+    viewJustify: vjCenterH + vjCenterV,
+    viewSetupFormScript: func()
+    begin
+        local vb, w, h;
+        inherited:?viewSetupFormScript();   // let the proto set up its icon
+        vb := self.viewBounds;
+        w := vb.right - vb.left;
+        h := vb.bottom - vb.top;
+        if w <= 0 or h <= 0 then
+        begin
+            w := 18;
+            h := 16;
+        end;
+        self.viewBounds := RelBounds(hvBase:Layout().infoLeft, hvBase:Layout().btnTop + (16 - h) div 2, w, h);
+    end,
+    DoInfoAbout: func() hvBase:ShowPages("NewtonDelve", [kHvAboutText]),
+    DoInfoHelp: func() hvBase:ShowPages("How to delve", kHvHelpPages),
+    DoInfoPrefs: func() hvBase:ShowPrefs()
+});
+
+DefConst('kHvCloseBox, {
+    _proto: protoCloseBox,
+    viewJustify: vjParentRightH + vjParentBottomV,
+    viewBounds: {left: -22, top: -24, right: -6, bottom: -6},
+    buttonClickScript: func() hvBase:Close()
+});
+
+// A window for help and reports.  The Newton's own alert box cuts off
+// anything longer than about eight lines.
+DefConst('kHvTextSlip, {
+    _proto: protoFloatNGo,
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 280, bottom: 240},
+    viewQuitScript: func()
+    begin
+        hvBase.gTextSlip := nil;
+        hvBase.gPageView := nil;
+        inherited:?viewQuitScript();
+    end,
+    stepChildren: [
+        {_proto: protoStaticText, text: "",
+         viewFont: ROM_fontSystem10Bold,
+         viewBounds: {left: 10, top: 8, right: 270, bottom: 24},
+         viewSetupFormScript: func() self.text := hvBase.gSlipTitle},
+        {_proto: protoStaticText, text: "",
+         viewFont: ROM_fontSystem9,
+         viewJustify: vjLeftH,
+         viewBounds: {left: 10, top: 28, right: 270, bottom: 210},
+         viewSetupFormScript: func() self.text := hvBase.gPages[0],
+         viewSetupDoneScript: func() hvBase.gPageView := self},
+        {_proto: protoTextButton, text: "OK",
+         viewBounds: {left: 10, top: 216, right: 60, bottom: 232},
+         viewSetupFormScript: func() self.text := hvBase:PageButton(),
+         buttonClickScript: func() hvBase:NextPage(self)}
+    ]
+});
+
+// A window with a list to choose from: a picture and two lines of text for
+// each thing.  The whole area behind the text takes the taps.
+DefConst('kHvListRow, {
+    _proto: protoStaticText,
+    text: "",
+    viewFont: ROM_fontSystem9,
+    viewJustify: vjLeftH,
+    viewFlags: vVisible + vReadOnly,
+    row: 0,
+    viewSetupFormScript: func()
+    begin
+        self.viewBounds := RelBounds(34, 27 + self.row * 27, 252, 25);
+        self.text := hvBase:RowText(self.row);
+    end,
+    viewSetupDoneScript: func() hvBase.gRowViews[self.row] := self
+});
+DefConst('kHvListSlip, {
+    _proto: protoFloatNGo,
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 296, bottom: 266},
+    viewQuitScript: func()
+    begin
+        hvBase:ListClosed();
+        inherited:?viewQuitScript();
+    end,
+    stepChildren: [
+        {_proto: protoStaticText, text: "",
+         viewFont: ROM_fontSystem10Bold,
+         viewBounds: {left: 8, top: 6, right: 288, bottom: 22},
+         viewSetupFormScript: func() self.text := hvBase.gList.title,
+         viewSetupDoneScript: func() hvBase.gListTitle := self},
+        {viewClass: clView, viewFlags: vVisible + vClickable, viewFormat: vfNone,
+         viewBounds: {left: 6, top: 25, right: 290, bottom: 243},
+         viewSetupDoneScript: func() hvBase.gListBack := self,
+         viewDrawScript: func() hvBase:DrawListBack(self),
+         viewClickScript: func(unit)
+         begin
+             hvBase:RowTap((GetPoint(firstY, unit) - self:GlobalBox().top) div 27);
+             true;
+         end},
+        {_proto: kHvListRow, row: 0}, {_proto: kHvListRow, row: 1},
+        {_proto: kHvListRow, row: 2}, {_proto: kHvListRow, row: 3},
+        {_proto: kHvListRow, row: 4}, {_proto: kHvListRow, row: 5},
+        {_proto: kHvListRow, row: 6}, {_proto: kHvListRow, row: 7},
+        {_proto: protoTextButton, text: "More",
+         viewBounds: {left: 78, top: 246, right: 128, bottom: 260},
+         viewSetupDoneScript: func() hvBase.gListMore := self,
+         buttonClickScript: func() hvBase:ListPage()},
+        {_proto: protoTextButton, text: "Cancel",
+         viewBounds: {left: 8, top: 246, right: 72, bottom: 260},
+         viewSetupFormScript: func() self.text := hvBase:AltText(),
+         viewSetupDoneScript: func() hvBase.gListAlt := self,
+         buttonClickScript: func() hvBase:ListOther()}
+    ]
+});
+
+DefConst('kHvNameSlip, {
+    _proto: protoFloatNGo,
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 220, bottom: 80},
+    viewQuitScript: func()
+    begin
+        hvBase.gNameSlip := nil;
+        inherited:?viewQuitScript();
+    end,
+    stepChildren: [
+        {_proto: protoStaticText, text: "What is your name?",
+         viewFont: ROM_fontSystem10Bold,
+         viewBounds: {left: 8, top: 6, right: 200, bottom: 20}},
+        {_proto: protoLabelInputLine, label: "Name",
+         viewBounds: {left: 8, top: 26, right: 212, bottom: 46},
+         viewSetupDoneScript: func()
+         begin
+             inherited:?viewSetupDoneScript();
+             SetValue(self.entryLine, 'text, "Wick");
+             hvBase.gNameField := self;
+         end},
+        {_proto: protoTextButton, text: "Begin",
+         viewBounds: {left: 8, top: 54, right: 58, bottom: 70},
+         buttonClickScript: func() hvBase:NameDone()}
+    ]
+});
+
+DefConst('kHvMapSlip, {
+    _proto: protoFloatNGo,
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 308, bottom: 220},
+    viewQuitScript: func()
+    begin
+        hvBase.gMapSlip := nil;
+        inherited:?viewQuitScript();
+    end,
+    stepChildren: [
+        {_proto: protoStaticText, text: "",
+         viewFont: ROM_fontSystem10Bold,
+         viewBounds: {left: 8, top: 6, right: 300, bottom: 22},
+         viewSetupFormScript: func() self.text := hvBase:PlaceName()},
+        {viewClass: clView, viewFlags: vVisible + vClickable, viewFormat: vfNone,
+         viewBounds: {left: 8, top: 24, right: 300, bottom: 196},
+         viewDrawScript: func() hvBase:DrawMap(self),
+         viewClickScript: func(unit)
+         begin
+             local b := self:GlobalBox();
+             hvBase:MapTap((GetPoint(firstX, unit) - b.left - 2) div 3,
+                           (GetPoint(firstY, unit) - b.top - 2) div 3);
+             true;
+         end},
+        {_proto: protoStaticText, text: "Ring: you. Square: stairs down. Frame: up. Dot: treasure.",
+         viewFont: ROM_fontSystem9,
+         viewBounds: {left: 8, top: 199, right: 284, bottom: 213}}
+    ]
+});
+
+DefConst('kHvPrefsSlip, {
+    _proto: protoFloatNGo,
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 200, bottom: 76},
+    viewQuitScript: func()
+    begin
+        hvBase:PrefsApply();
+        hvBase.gPrefsSlip := nil;
+        inherited:?viewQuitScript();
+    end,
+    stepChildren: [
+        {_proto: protoStaticText, text: "NewtonDelve preferences",
+         viewFont: ROM_fontSystem10Bold,
+         viewBounds: {left: 8, top: 6, right: 190, bottom: 20}},
+        {_proto: protoCheckBox, text: "Sound",
+         viewBounds: {left: 8, top: 26, right: 180, bottom: 42},
+         viewSetupFormScript: func()
+         begin
+             self.viewValue := not hvBase.gSoundOff;
+             inherited:?viewSetupFormScript();
+         end,
+         viewSetupDoneScript: func()
+         begin
+             inherited:?viewSetupDoneScript();
+             hvBase.gSoundBox := self;
+         end},
+        {_proto: protoTextButton, text: "OK",
+         viewBounds: {left: 8, top: 50, right: 48, bottom: 66},
+         buttonClickScript: func() if hvBase.gPrefsSlip then hvBase.gPrefsSlip:Close()}
+    ]
+});
+

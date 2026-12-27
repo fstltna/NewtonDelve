@@ -1,0 +1,1313 @@
+    // ---------------- missiles and magic ----------------
+    //
+    // gAim is set while the delver is choosing where to shoot, cast or dig:
+    //   {need: 'target or 'side, act: what to do then, list: creatures in
+    //    sight with the nearest first, at: the marked one}
+    // An act is {src: 'fire, 'dig, 'potion, 'scroll, 'wand or 'spell, eff, pw, ...}
+
+    AimAt: func(need, act)
+    begin
+        local s := self.gS;
+        local list := Array(0, nil);
+        local d, at;
+        if need = 'target then
+            foreach m in s.mons do
+                if m.hp > 0 and :InSight(m.x, m.y) and :MonShown(m) then
+                begin
+                    d := :Dist(m.x, m.y, s.x, s.y);
+                    AddArraySlot(list, m);
+                    at := Length(list) - 1;
+                    while at > 0 and :Dist(list[at - 1].x, list[at - 1].y, s.x, s.y) > d do
+                    begin
+                        list[at] := list[at - 1];
+                        at := at - 1;
+                    end;
+                    list[at] := m;
+                end;
+        self.gAim := {need: need, act: act, list: list, at: 0};
+        if need = 'side then return :SetStatus("Tap the side to dig");
+        if Length(list) = 0 then return :SetStatus("Tap the way to aim");
+        if act.src = 'fire then return :SetStatus("Tap a target, or Fire again");
+        return :SetStatus("Tap a target, or Cast again");
+    end,
+
+    // changed our mind
+    CancelAim: func()
+    begin
+        local a := self.gAim;
+        self.gAim := nil;
+        if not a then return nil;
+        if a.act.src = 'scroll and a.act.fresh then
+        begin
+            // an unknown scroll is used up even so
+            :UseUp(a.act.k);
+            :EndTurn();
+        end;
+        :After();
+    end,
+
+    // a cell has been chosen
+    AimDone: func(tx, ty)
+    begin
+        local s := self.gS;
+        local a := self.gAim;
+        local dx := :Clamp(tx - s.x, -1, 1);
+        local dy := :Clamp(ty - s.y, -1, 1);
+        local act := a.act;
+        if tx = s.x and ty = s.y then return :CancelAim();
+        self.gAim := nil;
+        if act.src = 'dig then
+        begin
+            // keep at it until something gives
+            self.gDisturb := nil;
+            for n := 1 to 25 do
+                if s.hp > 0 and not self.gDisturb and (n = 1 or kHvSolid[:What((s.y + dy) * 96 + s.x + dx)])
+                   and :What((s.y + dy) * 96 + s.x + dx) <> 9 then
+                begin
+                    :DigAt(s.x + dx, s.y + dy);
+                    :EndTurn();
+                end;
+            if :What((s.y + dy) * 96 + s.x + dx) = 9 then :Say("That will never give way.");
+            return :After();
+        end;
+        if act.src = 'fire then :Shoot(tx, ty)
+        else
+        begin
+            if a.need = 'side then :Tunnelling(dx, dy)
+            else :CastAt(act, tx, ty);
+            :Finish(act, true);
+        end;
+        :EndTurn();
+        :After();
+    end,
+
+    // the pack's last stack that suits the bow, or nil
+    AmmoSlot: func()
+    begin
+        local s := self.gS;
+        local slot, q;
+        if not s.worn[1] then return nil;
+        for i := 0 to Length(s.pack) - 1 do
+        begin
+            q := kHvKinds[s.pack[i].k];
+            if q.cat = 10 and q.c = kHvKinds[s.worn[1].k].b then slot := i;
+        end;
+        return slot;
+    end,
+
+    AmmoCount: func()
+    begin
+        local s := self.gS;
+        local n := 0;
+        local q;
+        if s.worn[1] then
+            foreach it in s.pack do
+            begin
+                q := kHvKinds[it.k];
+                if q.cat = 10 and q.c = kHvKinds[s.worn[1].k].b then n := n + it.n;
+            end;
+        return n;
+    end,
+
+    Shoot: func(tx, ty)
+    begin
+        local s := self.gS;
+        local shots := 1;
+        local bow := s.worn[1];
+        local slot, am, q, cells, at, hit, m, dam, i;
+        if s.calling = 4 then shots := 2;
+        for n := 1 to shots do
+        begin
+            slot := :AmmoSlot();
+            if slot <> nil then
+            begin
+                am := :SomeOf(s.pack[slot], 1);
+                q := kHvKinds[am.k];
+                :TakeOne(slot);
+                cells := :Shot(tx, ty, 12);
+                if not :InSight(tx, ty) then cells := :Ray(s.x, s.y, tx, ty, 12);
+                at := s.y * 96 + s.x;
+                hit := nil;
+                i := 0;
+                while i < Length(cells) and not hit do
+                begin
+                    at := cells[i];
+                    m := :MonAt(at mod 96, at div 96);
+                    if m and (:R(s.shoot + (bow.th + am.th) * 3 - i * 2) * 10 >= kHvMons[m.t].ac * 7 or :R(100) < 5) then
+                        hit := m;
+                    i := i + 1;
+                end;
+                SetLength(cells, i);
+                :ShowShot(cells, q.pic);
+                if hit then
+                begin
+                    dam := (:Dice(q.a, q.b) + am.td + bow.td) * kHvKinds[bow.k].a;
+                    if hit.slp > 0 then dam := dam * 3 div 2;
+                    dam := Max(dam, 1);
+                    :Say("Your shot hits" && :MonThe(hit) && "for" && dam & ".");
+                    self.gHit := true;
+                    :HurtMon(hit, dam, nil);
+                    if :R(100) < 60 then :DropItem(am, at mod 96, at div 96);
+                end
+                else
+                begin
+                    :Say("Your shot goes wide.");
+                    if :R(100) < 85 then :DropItem(am, at mod 96, at div 96);
+                end;
+            end;
+        end;
+        nil;
+    end,
+
+    // a bolt or ball reaches a target
+    CastAt: func(act, tx, ty)
+    begin
+        local s := self.gS;
+        local eff := act.eff;
+        local kind := 'magic;
+        local pic := kHvPicMagic;
+        local cells := :Shot(tx, ty, 14);
+        local at := s.y * 96 + s.x;
+        local i := 0;
+        local hit, d, dam;
+        if eff = 'bolt_cold then
+        begin
+            kind := 'cold;
+            pic := kHvPicCold;
+        end;
+        if eff = 'bolt_fire or eff = 'ball_fire then
+        begin
+            kind := 'fire;
+            pic := kHvPicFire;
+        end;
+        if eff = 'bolt_light then
+        begin
+            kind := 'light;
+            pic := kHvPicBolt;
+        end;
+        while i < Length(cells) and not hit do
+        begin
+            at := cells[i];
+            hit := :MonAt(at mod 96, at div 96);
+            i := i + 1;
+        end;
+        SetLength(cells, i);
+        :ShowShot(cells, pic);
+        if eff = 'ball_fire then
+        begin
+            :ShowBlast(at mod 96, at div 96, 2, pic);
+            foreach m in Clone(s.mons) do
+            begin
+                d := :Dist(m.x, m.y, at mod 96, at div 96);
+                if m.hp > 0 and d <= 2 and Length(:Ray(at mod 96, at div 96, m.x, m.y, d)) = d then
+                begin
+                    dam := (act.pw + :R(s.lv)) * 2 div (2 + d);
+                    :Say(:MonName(m) && "is caught for" && dam & ".");
+                    :HurtMon(m, dam, kind);
+                end;
+            end;
+            return nil;
+        end;
+        if not hit then return :Say("The magic splashes against the rock.");
+        if eff = 'bolt_sleep then return :Hush(hit);
+        dam := act.pw * (75 + :R(51)) div 100 + :R(s.lv);
+        :Say("It strikes" && :MonThe(hit) && "for" && dam & ".");
+        self.gHit := true;
+        :HurtMon(hit, dam, kind);
+        nil;
+    end,
+
+    Hush: func(m)
+    begin
+        local t := kHvMons[m.t];
+        if t.nosleep or t.unique or :R(t.lv + 10) > self.gS.lv + 8 then
+            return :Say(:MonName(m) && "shrugs it off.");
+        m.slp := 40 + :R(40);
+        :Say(:MonName(m) && "falls asleep.");
+    end,
+
+    // rock runs like sand
+    Tunnelling: func(dx, dy)
+    begin
+        local s := self.gS;
+        local x := s.x;
+        local y := s.y;
+        local n := 0;
+        local going := s.depth > 0;
+        local c, f;
+        for i := 1 to 6 do
+        begin
+            x := x + dx;
+            y := y + dy;
+            if not :Inside(x, y) then going := nil;
+            if going then
+            begin
+                c := y * 96 + x;
+                f := :What(c);
+                if kHvSolid[f] then
+                begin
+                    if f = 3 then :DropItem(:NewItem(kHvKGold, 30 + s.depth * 15), s.x, s.y);
+                    :PutIn(c, 0);
+                    :See(c);
+                    n := n + 1;
+                end;
+            end;
+        end;
+        if n = 0 then :Say("A little dust falls.") else :Say("The rock runs like sand.");
+    end,
+
+    // what an effect needs before it can happen
+    Needs: func(eff)
+    begin
+        if eff = 'dig then return 'side;
+        if eff = 'identify then return 'item;
+        if eff = 'bolt_magic or eff = 'bolt_cold or eff = 'bolt_fire or eff = 'bolt_light
+           or eff = 'bolt_sleep or eff = 'ball_fire then return 'target;
+        return nil;
+    end,
+
+    // begin a potion, scroll, wand or spell; it may have to wait for a tap
+    Start: func(act)
+    begin
+        local need := :Needs(act.eff);
+        local r;
+        if not need then
+        begin
+            r := :Work(act.eff, act.pw);
+            :Finish(act, r);
+            :EndTurn();
+            return :After();
+        end;
+        // something unknown shows what it is by asking
+        if act.src = 'scroll and not self.gS.known[act.k] then
+        begin
+            act.fresh := true;
+            :Learn(act.k);
+        end;
+        if need = 'item then return :ListUnnamed(act);
+        :AimAt(need, act);
+    end,
+
+    Learn: func(k)
+    begin
+        local q := kHvKinds[k];
+        self.gS.known[k] := true;
+        :Say("That was" && :ItemName(:NewItem(k, 1)) & ".");
+        if q.cat = 13 then :GainXP(q.lv * 20) else :GainXP(q.lv * 10 + 10);
+    end,
+
+    // one of kind k leaves the pack
+    UseUp: func(k)
+    begin
+        local pack := self.gS.pack;
+        for i := 0 to Length(pack) - 1 do if pack[i].k = k then return :TakeOne(i);
+        return nil;
+    end,
+
+    // pay for it, and learn from it if it was plain what happened
+    Finish: func(act, plain)
+    begin
+        local s := self.gS;
+        if act.src = 'spell then s.mp := Max(s.mp - act.cost, 0)
+        else
+        begin
+            if act.src = 'wand then act.it.ch := act.it.ch - 1 else :UseUp(act.k);
+            if act.src = 'potion then s.food := Min(s.food + 40, 15000);
+            if plain and not s.known[act.k] then :Learn(act.k);
+        end;
+        nil;
+    end,
+
+    // Every effect that needs no aiming.  True if it was plain what it did.
+    Work: func(eff, pw)
+    begin
+        local s := self.gS;
+        local w, n, c, f, y1, y2;
+        if eff = 'heal then
+        begin
+            :Heal(pw);
+            if pw >= 20 then :ClearHead();
+            :Say("You feel better.");
+        end
+        else if eff = 'healall then
+        begin
+            :Heal(pw);
+            s.poison := 0;
+            :ClearHead();
+            :Say("You feel entirely well.");
+        end
+        else if eff = 'cure then
+        begin
+            s.poison := 0;
+            :ClearHead();
+            :Say("You feel clean and clear.");
+        end
+        else if eff = 'mana then
+        begin
+            if s.mmp = 0 then
+            begin
+                :Say("Your ears pop.");
+                return nil;
+            end;
+            s.mp := Min(s.mp + pw, s.mmp);
+            :Say("Your mind fills like a lung.");
+        end
+        else if eff = 'haste then
+        begin
+            s.haste := s.haste + pw + :R(10);
+            :Recalc();
+            :Say("The world slows down around you.");
+        end
+        else if eff = 'hero then
+        begin
+            s.hero := s.hero + pw;
+            :Heal(10);
+            :Recalc();
+            :Say("You feel bold.");
+        end
+        else if eff = 'protect then
+        begin
+            s.prot := s.prot + pw;
+            :Recalc();
+            :Say("The air hardens around you.");
+        end
+        else if eff = 'gain0 or eff = 'gain1 or eff = 'gain2 or eff = 'gain3 or eff = 'gain4 then
+        begin
+            s.stat[pw] := s.stat[pw] + 1;
+            :Recalc();
+            :Say("Your" && kHvStatNames[pw] && "grows!");
+        end
+        else if eff = 'gainxp then
+        begin
+            :Say("You remember a life of delving that was not yours.");
+            :GainXP(1000 + s.xp div 4);
+        end
+        else if eff = 'poison then :Afflict('poison, pw)
+        else if eff = 'confuse then :Afflict('conf, pw)
+        else if eff = 'doze then
+        begin
+            :Say("Your eyelids are very heavy.");
+            :Afflict('held, pw);
+        end
+        else if eff = 'light then
+        begin
+            :LightRoom();
+            w := s.worn[9];
+            if w and kHvKinds[w.k].b > 0 then
+            begin
+                w.ch := Min(w.ch + pw, kHvKinds[w.k].b);
+                :Recalc();
+            end;
+            :Say("Light spills out around you.");
+        end
+        else if eff = 'recall then
+        begin
+            if s.recall > 0 then
+            begin
+                s.recall := 0;
+                :Say("The ringing in the air dies away.");
+            end
+            else
+            begin
+                s.recall := 15 + :R(15);
+                :Say("Far off, a bell begins to swing.");
+            end;
+        end
+        else if eff = 'blink then :Teleport(pw)
+        else if eff = 'teleport then :Teleport(60)
+        else if eff = 'mapping then
+        begin
+            for y := Max(s.y - 16, 1) to Min(s.y + 16, 54) do
+                for x := Max(s.x - 30, 1) to Min(s.x + 30, 94) do
+                begin
+                    c := y * 96 + x;
+                    if not kHvRock[:What(c)] then
+                    begin
+                        :See(c);
+                        foreach step in kHvStep do :See(c + step);
+                    end;
+                end;
+            :Say("A map draws itself behind your eyes.");
+        end
+        else if eff = 'detgold then
+        begin
+            n := 0;
+            foreach it in s.things do
+                if :Dist(it.x, it.y, s.x, s.y) < 30 then
+                begin
+                    :See(it.y * 96 + it.x);
+                    n := n + 1;
+                end;
+            if n = 0 then
+            begin
+                :Say("Your nose itches, briefly.");
+                return nil;
+            end;
+            :Say("You can smell treasure.");
+        end
+        else if eff = 'detmon then
+        begin
+            n := 0;
+            foreach m in s.mons do
+                if :Dist(m.x, m.y, s.x, s.y) < 26 then
+                begin
+                    m.known := s.turn + 6;
+                    n := n + 1;
+                end;
+            if n = 0 then :Say("Nothing lives nearby.") else :Say("You sense company.");
+        end
+        else if eff = 'detdoor then
+        begin
+            for y := Max(s.y - 14, 1) to Min(s.y + 14, 54) do
+                for x := Max(s.x - 24, 1) to Min(s.x + 24, 94) do
+                begin
+                    c := y * 96 + x;
+                    f := :What(c);
+                    if f = 7 then f := 8;
+                    if f >= 22 and f <= 26 then f := f - 10;
+                    if f <> :What(c) then :PutIn(c, f);
+                    if f = 5 or f = 8 or (f >= 10 and f <= 16) then :See(c);
+                end;
+            :Say("You sense the tricks in the stone.");
+        end
+        else if eff = 'sleep then
+        begin
+            n := 0;
+            foreach m in s.mons do
+                if m.slp = 0 and :CanSee(m.x, m.y) then
+                begin
+                    :Hush(m);
+                    n := n + 1;
+                end;
+            if n = 0 then :Say("The silence deepens.");
+        end
+        else if eff = 'dawn then
+        begin
+            :LightRoom();
+            :Say("Dawn breaks, a long way underground!");
+            :ShowBlast(s.x, s.y, 2, kHvPicBolt);
+            foreach m in Clone(s.mons) do
+                if m.hp > 0 and :InSight(m.x, m.y) then :HurtMon(m, pw + :R(s.lv), 'light);
+        end
+        else if eff = 'enchweap then
+        begin
+            w := s.worn[0];
+            if not w then
+            begin
+                :Say("Your knuckles tingle.");
+                return nil;
+            end;
+            if :R(12) >= w.th then w.th := w.th + 1;
+            if :R(12) >= w.td then w.td := w.td + 1;
+            w.cur := nil;
+            :Recalc();
+            :Say("Your" && kHvKinds[w.k].name && "glows.");
+        end
+        else if eff = 'encharm then
+        begin
+            for i := 2 to 6 do
+                if s.worn[i] and (not w or s.worn[i].ac < w.ac) then w := s.worn[i];
+            if not w then
+            begin
+                :Say("Your skin prickles.");
+                return nil;
+            end;
+            if :R(12) >= w.ac then w.ac := w.ac + 1;
+            w.cur := nil;
+            :Recalc();
+            :Say("Your" && kHvKinds[w.k].name && "glows.");
+        end
+        else if eff = 'uncurse then
+        begin
+            n := 0;
+            foreach it in s.worn do
+                if it and it.cur then
+                begin
+                    it.cur := nil;
+                    n := n + 1;
+                end;
+            if n = 0 then :Say("You feel watched over.") else :Say("Something lets go of you.");
+        end
+        else if eff = 'summon then
+        begin
+            if s.depth = 0 then
+            begin
+                :Say("A cat looks at you.");
+                return nil;
+            end;
+            :Say("You are no longer alone.");
+            :SummonNear(s.x, s.y, 2 + :R(3), nil);
+        end
+        else if eff = 'wake then
+        begin
+            :Say("Three enormous knocks shake the level!");
+            foreach m in s.mons do m.slp := 0;
+        end;
+        return true;
+    end,
+
+    ClearHead: func()
+    begin
+        local s := self.gS;
+        if s.blind > 0 then self.gStale := true;
+        s.blind := 0;
+        s.conf := 0;
+    end,
+
+    LightRoom: func()
+    begin
+        local s := self.gS;
+        if s.depth = 0 then return nil;
+        if self.gStale then :LookOut();
+        for i := 0 to 194 do
+            if self.gLos[i] > 0 then :LightUp((s.y + i div 15 - 6) * 96 + s.x + i mod 15 - 7);
+        :LookOut();
+    end,
+
+    // ---------------- using things ----------------
+
+    UseItem: func(i)
+    begin
+        local s := self.gS;
+        local it := s.pack[i];
+        local q := kHvKinds[it.k];
+        local w := s.worn[9];
+        local src := 'potion;
+        if q.cat <= 9 then return :Wear(i);
+        if q.cat = 14 then
+        begin
+            s.food := Min(s.food + q.a, 15000);
+            if q.eff = 'heal then :Heal(q.c);
+            :Say("You eat. The world seems friendlier.");
+            :TakeOne(i);
+            return :Done();
+        end;
+        if q.cat = 17 then
+        begin
+            if not w or w.k <> kHvKLantern then return :Tell("Only a lantern can use oil.");
+            w.ch := Min(w.ch + q.a, kHvKinds[w.k].b);
+            :Say("You fill your lantern.");
+            :TakeOne(i);
+            return :Done();
+        end;
+        if q.cat = 12 then
+        begin
+            src := 'scroll;
+            if s.blind > 0 then return :Tell("You cannot read what you cannot see.");
+            if s.conf > 0 then return :Tell("The letters keep moving about.");
+        end;
+        if q.cat = 13 then
+        begin
+            src := 'wand;
+            if it.ch < 1 then
+            begin
+                it.id := true;
+                return :Tell("The wand is empty.");
+            end;
+            if :R(s.dev) < q.lv + 4 then
+            begin
+                :Say("The wand fizzles in your hand.");
+                return :Done();
+            end;
+        end;
+        if q.cat = 10 or q.cat > 14 then return :Tell("You turn it over in your hands. Nothing happens.");
+        :Start({src: src, eff: q.eff, pw: q.c, k: it.k, it: it});
+    end,
+
+    // a turn has been used
+    Done: func()
+    begin
+        :EndTurn();
+        :After();
+    end,
+
+    // a message that costs no turn
+    Tell: func(txt)
+    begin
+        :Say(txt);
+        :After();
+    end,
+
+    Wear: func(i)
+    begin
+        local s := self.gS;
+        local it := s.pack[i];
+        local slot := kHvKinds[it.k].cat;
+        local old := s.worn[slot];
+        local one;
+        if old and old.cur then
+            return :Tell("Your" && kHvKinds[old.k].name && "will not come off. It is cursed!");
+        one := :SomeOf(it, 1);
+        :TakeOne(i);
+        one.id := true;
+        s.worn[slot] := one;
+        if old and not :Give(old) then :DropItem(old, s.x, s.y);
+        :Recalc();
+        :Say("You are now using" && :ItemName(one) & ".");
+        if one.cur then :Say("It clings to you. It is cursed!");
+        :Done();
+    end,
+
+    TakeOff: func(slot)
+    begin
+        local s := self.gS;
+        local it := s.worn[slot];
+        if not it then return nil;
+        if it.cur then return :Tell("It will not come off. It is cursed!");
+        s.worn[slot] := nil;
+        if not :Give(it) then
+        begin
+            s.worn[slot] := it;
+            return :Tell("Your pack is full.");
+        end;
+        :Say("You take off" && :ItemName(it) & ".");
+        :Recalc();
+        :Done();
+    end,
+
+    SpellFail: func(p)
+    begin
+        local cl := :Calling();
+        return :Clamp(p.fail - (self.gS.lv - p.lv - cl.mlag) * 3 - :Bonus(cl.realm) * 3, 3, 80);
+    end,
+
+    CastSpell: func(p)
+    begin
+        local s := self.gS;
+        local pw := p.pw;
+        if p.mp > s.mp then return :Tell("You do not have the mana for that.");
+        if :R(100) < :SpellFail(p) then
+        begin
+            s.mp := s.mp - p.mp;
+            :Say("The words come out wrong.");
+            return :Done();
+        end;
+        // stronger casters hit harder
+        if :Needs(p.eff) = 'target and p.eff <> 'ball_fire then pw := pw + s.lv * 9 div 10;
+        if p.eff = 'heal then pw := pw + s.lv;
+        :Start({src: 'spell, eff: p.eff, pw: pw, cost: p.mp});
+    end,
+
+    // ---------------- shops ----------------
+
+    Deals: func(shop, cat)
+    begin
+        if shop = 0 then return cat = 14 or cat = 9 or cat = 17 or cat = 10;
+        if shop = 1 then return cat <= 1 or cat = 10;
+        if shop = 2 then return cat >= 2 and cat <= 6;
+        if shop = 3 then return cat = 11;
+        if shop = 4 then return cat = 12 or cat = 13;
+        return cat = 7 or cat = 8 or cat = 16;
+    end,
+
+    Restock: func()
+    begin
+        local s := self.gS;
+        local d := :Clamp(s.deep, 2, 15);
+        local list, it, q, dup;
+        s.stock := Array(0, nil);
+        for shop := 0 to 5 do
+        begin
+            list := Array(0, nil);
+            foreach k in kHvStaples[shop] do
+            begin
+                it := :NewItem(k, 1);
+                q := kHvKinds[k];
+                if q.cat >= 10 then it.n := 5;
+                if q.cat = 10 then it.n := 60;
+                it.id := true;
+                if it.n > 1 or shop = 0 or :R(5) > 0 then AddArraySlot(list, it);
+            end;
+            for n := 1 to 60 do
+                if Length(list) < 13 then
+                begin
+                    it := :RandomItem(d, 0);
+                    q := kHvKinds[it.k];
+                    if :Deals(shop, q.cat) and not it.cur and q.cost > 0 and q.cat <> 16 then
+                    begin
+                        dup := nil;
+                        foreach o in list do if o.k = it.k and o.ego = it.ego then dup := true;
+                        it.id := true;
+                        if not dup then AddArraySlot(list, it);
+                    end;
+                end;
+            AddArraySlot(s.stock, list);
+        end;
+        nil;
+    end,
+
+    // what the shop pays for one
+    Offer: func(it)
+    begin
+        local cat := kHvKinds[it.k].cat;
+        local v;
+        if not :Deals(self.gShop, cat) then return 0;
+        v := :ItemValue(it);
+        if cat = 16 or v = 0 then return v;
+        return Max(v * 2 div 5, 1);
+    end,
+
+    Price: func(it) :ItemValue(it) * 5 div 4 + 1,
+
+    NameAllPrice: func()
+    begin
+        local n := 0;
+        foreach it in self.gS.pack do if not it.id or not self.gS.known[it.k] then n := n + 1;
+        return 25 + n * 12;
+    end,
+
+    OpenShop: func(shop)
+    begin
+        self.gShop := shop;
+        :Say(kHvShopTexts[shop]);
+        :ListWares();
+    end,
+
+    ShopTitle: func() kHvShopNames[self.gShop] & "," && self.gS.gold && "gold",
+
+    ListWares: func()
+    begin
+        local s := self.gS;
+        local rows := Array(0, nil);
+        local vals := Array(0, nil);
+        local t, one, cost;
+        if self.gShop = 5 then
+        begin
+            AddArraySlot(rows, [kHvPicBolt, "Have your wounds seen to\n15 gold"]);
+            AddArraySlot(rows, [kHvPicMagic, "Have every curse lifted\n60 gold"]);
+            AddArraySlot(rows, [kHvPicMagic, "Have everything you own named\n" & :NameAllPrice() && "gold"]);
+            vals := ['heal, 'uncurse, 'name];
+        end;
+        foreach it in s.stock[self.gShop] do
+        begin
+            s.known[it.k] := true;
+            one := :SomeOf(it, 1);
+            cost := :Price(it);
+            t := :ItemInfo(one);
+            if StrLen(t) > 0 then t := t & ", ";
+            t := t & cost && "gold";
+            if cost > s.gold then t := t & " (too dear)";
+            AddArraySlot(rows, [:ItemPic(one), :ItemName(one) & "\n" & t]);
+            AddArraySlot(vals, it);
+        end;
+        :ShowList('buy, :ShopTitle(), rows, vals, "Sell");
+    end,
+
+    ListOffers: func()
+    begin
+        local rows := Array(0, nil);
+        local n, t;
+        foreach it in self.gS.pack do
+        begin
+            n := :Offer(it);
+            t := "not wanted here";
+            if n > 0 then t := n && "gold each";
+            AddArraySlot(rows, [:ItemPic(it), :ItemName(it) & "\n" & t]);
+        end;
+        :ShowList('sell, :ShopTitle(), rows, nil, "Buy");
+    end,
+
+    Buy: func(it)
+    begin
+        local s := self.gS;
+        local cost, n, one;
+        if it = 'heal or it = 'uncurse or it = 'name then
+        begin
+            cost := 15;
+            if it = 'uncurse then cost := 60;
+            if it = 'name then cost := :NameAllPrice();
+            if cost > s.gold then :Say("You cannot afford that.")
+            else
+            begin
+                s.gold := s.gold - cost;
+                if it = 'heal then :Work('healall, 9999)
+                else if it = 'uncurse then :Work('uncurse, 0)
+                else
+                begin
+                    foreach o in s.pack do
+                    begin
+                        o.id := true;
+                        s.known[o.k] := true;
+                    end;
+                    foreach o in s.worn do if o then o.id := true;
+                    :Say("The keeper names each thing in turn, kindly.");
+                end;
+            end;
+        end
+        else
+        begin
+            cost := :Price(it);
+            n := 1;
+            // ammunition comes by the ten
+            if kHvKinds[it.k].cat = 10 and s.gold >= cost * 10 then n := Min(it.n, 10);
+            one := :SomeOf(it, n);
+            one.id := true;
+            if cost > s.gold then :Say("You cannot afford that.")
+            else if Length(s.pack) >= kHvMaxPack and not :Fits(one) then :Say("Your pack is full.")
+            else
+            begin
+                s.gold := s.gold - cost * n;
+                :Say("You buy" && :ItemName(one) && "for" && cost * n && "gold.");
+                :Give(one);
+                it.n := it.n - n;
+                if it.n < 1 then :Forget(s.stock[self.gShop], it);
+            end;
+        end;
+        :ListWares();
+        :UpdateUI();
+    end,
+
+    // take one thing out of a list
+    Forget: func(list, it)
+    begin
+        for i := Length(list) - 1 to 0 by -1 do if list[i] = it then ArrayRemoveCount(list, i, 1);
+    end,
+
+    Sell: func(i)
+    begin
+        local s := self.gS;
+        local it := s.pack[i];
+        local wares := s.stock[self.gShop];
+        local n := :Offer(it);
+        local one;
+        if n > 0 then
+        begin
+            s.known[it.k] := true;
+            one := :SomeOf(it, 1);
+            one.id := true;
+            s.gold := s.gold + n;
+            :Say("You sell" && :ItemName(one) && "for" && n && "gold.");
+            :TakeOne(i);
+            if Length(wares) < 15 and not one.cur and n > 2 then AddArraySlot(wares, one);
+        end;
+        :ListOffers();
+        :UpdateUI();
+    end,
+
+    // ---------------- lists to choose from ----------------
+    //
+    // gList is {kind, title, rows: [[picture or nil, text], ...], vals, alt,
+    // top}.  ListPick says what choosing row i of each kind does.  If that puts
+    // up another list the same window shows it; otherwise the window closes.
+
+    ShowList: func(kind, title, rows, vals, alt)
+    begin
+        local slip;
+        if not self.views then return nil;
+        self.gList := {kind: kind, title: title, rows: rows, vals: vals, alt: alt, top: 0};
+        if self.gListSlip then return :FillList();
+        self.gRowViews := Array(kHvRows, nil);
+        slip := BuildContext(kHvListSlip);
+        slip.hvBase := self;
+        slip:Open();
+        self.gListSlip := slip;
+        :ShowMore();
+    end,
+
+    // the More button is there only when there is more
+    ShowMore: func()
+    begin
+        if Length(self.gList.rows) > kHvRows then self.gListMore:Show() else self.gListMore:Hide();
+        nil;
+    end,
+
+    RowText: func(i)
+    begin
+        local l := self.gList;
+        i := i + l.top;
+        if i < Length(l.rows) then return l.rows[i][1];
+        if i = 0 then return "Nothing here.";
+        return "";
+    end,
+
+    AltText: func()
+    begin
+        if self.gList.alt then return self.gList.alt;
+        return "Cancel";
+    end,
+
+    FillList: func()
+    begin
+        SetValue(self.gListTitle, 'text, self.gList.title);
+        for i := 0 to kHvRows - 1 do
+            if not StrEqual(self.gRowViews[i].text, :RowText(i)) then
+                SetValue(self.gRowViews[i], 'text, :RowText(i));
+        SetValue(self.gListAlt, 'text, :AltText());
+        self.gListBack:Dirty();
+        :ShowMore();
+    end,
+
+    ListPage: func()
+    begin
+        local l := self.gList;
+        if Length(l.rows) <= kHvRows then return nil;
+        l.top := l.top + kHvRows;
+        if l.top >= Length(l.rows) then l.top := 0;
+        :FillList();
+    end,
+
+    CloseList: func() if self.gListSlip then self.gListSlip:Close(),
+
+    // the window has gone, by our doing or by its close box
+    ListClosed: func()
+    begin
+        local l := self.gList;
+        self.gListSlip := nil;
+        self.gListTitle := nil;
+        self.gListBack := nil;
+        self.gList := nil;
+        // closing the box on an unknown scroll of Naming still uses it up
+        if l and l.kind = 'name and not l.chosen and l.vals.fresh and :Live() and self.views then
+        begin
+            :UseUp(l.vals.k);
+            AddDelayedSend(self, 'Done, [], 20);
+        end;
+        nil;
+    end,
+
+    RowTap: func(row)
+    begin
+        local l := self.gList;
+        local i;
+        if not l or row < 0 or row >= kHvRows then return nil;
+        i := l.top + row;
+        if i >= Length(l.rows) then return nil;
+        l.chosen := true;
+        :ListPick(l, i);
+        if self.gList = l then :CloseList();
+        nil;
+    end,
+
+    ListOther: func()
+    begin
+        local kind := self.gList.kind;
+        if not self.gList.alt then return :CloseList();
+        if kind = 'pack then return :ListWorn();
+        if kind = 'worn then return :ListPack();
+        if kind = 'buy then return :ListOffers();
+        if kind = 'sell then return :ListWares();
+        if kind = 'keep then return :RollList();
+        if kind = 'calling then return :ListFolk();
+        :CloseList();
+    end,
+
+    ListPick: func(l, i)
+    begin
+        local s := self.gS;
+        local kind := l.kind;
+        local it;
+        if kind = 'folk then
+        begin
+            self.gNew.folk := i;
+            return :ListCallings();
+        end;
+        if kind = 'calling then
+        begin
+            self.gNew.calling := i;
+            return :RollList();
+        end;
+        if kind = 'keep then
+        begin
+            // let this window close before opening the next one
+            AddDelayedSend(self, 'AskName, [], 100);
+            return nil;
+        end;
+        if not :Live() then return nil;
+        if kind = 'pack then return :ListUses(i);
+        if kind = 'worn then return :TakeOff(i);
+        if kind = 'use then
+        begin
+            i := [0, 1, s.pack[l.vals].n][i];
+            if i = 0 then return :UseItem(l.vals);
+            return :DropSome(l.vals, i);
+        end;
+        if kind = 'spell then return :CastSpell(l.vals[i]);
+        if kind = 'buy then return :Buy(l.vals[i]);
+        if kind = 'sell then return :Sell(i);
+        if kind = 'name then
+        begin
+            it := l.vals.list[i];
+            it.id := true;
+            s.known[it.k] := true;
+            :Say("It is" && :ItemName(it) & ".");
+            :Finish(l.vals.act, true);
+            return :Done();
+        end;
+        nil;
+    end,
+
+    ListPack: func()
+    begin
+        local s := self.gS;
+        local rows := Array(0, nil);
+        foreach it in s.pack do
+            AddArraySlot(rows, [:ItemPic(it), :ItemName(it) & "\n" & :ItemInfo(it)]);
+        :ShowList('pack, "Your pack:" && s.wt div 10 && "of" && s.wtmax div 10 && "pounds", rows, nil, "Worn");
+    end,
+
+    ListWorn: func()
+    begin
+        local s := self.gS;
+        local rows := Array(0, nil);
+        local it;
+        for i := 0 to 9 do
+        begin
+            it := s.worn[i];
+            if it then AddArraySlot(rows, [:ItemPic(it), :ItemName(it) & "\n" & kHvSlotNames[i]])
+            else AddArraySlot(rows, [nil, "nothing\n" & kHvSlotNames[i]]);
+        end;
+        :ShowList('worn, "Tap something to take it off", rows, nil, "Pack");
+    end,
+
+    ListUses: func(i)
+    begin
+        local it := self.gS.pack[i];
+        local cat := kHvKinds[it.k].cat;
+        local verb := "Use it";
+        if cat <= 9 then verb := "Wear or wield it";
+        if cat = 11 then verb := "Drink it";
+        if cat = 12 then verb := "Read it";
+        if cat = 13 then verb := "Point it at something";
+        if cat = 14 then verb := "Eat it";
+        :ShowList('use, :ItemName(it), [[:ItemPic(it), verb], [nil, "Drop one"], [nil, "Drop all of them"]], i, nil);
+    end,
+
+    DropSome: func(i, n)
+    begin
+        local s := self.gS;
+        local one := :SomeOf(s.pack[i], n);
+        if not :DropItem(one, s.x, s.y) then return :Tell("There is no room to put it down.");
+        one.left := true;                           // exploring won't pick it up again
+        :Say("You drop" && :ItemName(one) & ".");
+        :TakeSome(i, n);
+        :Done();
+    end,
+
+    ListSpells: func()
+    begin
+        local s := self.gS;
+        local cl := :Calling();
+        local rows := Array(0, nil);
+        local vals := Array(0, nil);
+        local t;
+        if cl.realm = 0 then return :Tell("You never had the patience for magic.");
+        if s.conf > 0 then return :Tell("You are too confused to cast.");
+        foreach p in kHvSpells[cl.realm] do
+            if p.lv + cl.mlag <= s.lv then
+            begin
+                t := p.name & "," && p.mp && "mana," && :SpellFail(p) & "% fail";
+                if p.mp > s.mp then t := t & " (too tired)";
+                AddArraySlot(rows, [kHvPicMagic, t & "\n" & p.txt]);
+                AddArraySlot(vals, p);
+            end;
+        if Length(rows) = 0 then return :Tell("You do not know any spells yet.");
+        :ShowList('spell, "Cast which spell?", rows, vals, nil);
+    end,
+
+    // things that a scroll of Naming could name
+    ListUnnamed: func(act)
+    begin
+        local s := self.gS;
+        local rows := Array(0, nil);
+        local list := Array(0, nil);
+        local cat;
+        foreach it in s.pack do
+        begin
+            cat := kHvKinds[it.k].cat;
+            if not s.known[it.k] or (not it.id and (cat <= 6 or cat = 13)) then
+            begin
+                AddArraySlot(rows, [:ItemPic(it), :ItemName(it)]);
+                AddArraySlot(list, it);
+            end;
+        end;
+        foreach it in s.worn do
+            if it and not it.id then
+            begin
+                AddArraySlot(rows, [:ItemPic(it), :ItemName(it) & "\nworn"]);
+                AddArraySlot(list, it);
+            end;
+        if Length(rows) = 0 then
+        begin
+            if act.fresh then :UseUp(act.k);
+            return :Tell("You have nothing that needs a name.");
+        end;
+        :ShowList('name, "Name which item?", rows, {list: list, act: act, k: act.k, fresh: act.fresh}, nil);
+    end,
+
+    ListView: func()
+    begin
+        local s := self.gS;
+        local rows := Array(0, nil);
+        local t, k;
+        foreach m in s.mons do
+            if m.hp > 0 and :MonShown(m) then
+            begin
+                k := kHvMons[m.t];
+                t := "fresh";
+                if m.hp < m.mhp then t := "hurt";
+                if m.hp * 3 < m.mhp then t := "almost dead";
+                if m.slp > 0 then t := t & ", asleep";
+                AddArraySlot(rows, [k.pic, k.name && "(" & t & ")\n" & k.txt]);
+            end;
+        foreach it in s.things do
+            if (s.depth = 0 or :CanSee(it.x, it.y)) then AddArraySlot(rows, [:ItemPic(it), :ItemName(it) & "\n" & :ItemInfo(it)]);
+        if Length(rows) = 0 then return :Tell("There is nothing to see here but rock.");
+        :ShowList('view, "In view", rows, nil, nil);
+    end,
+
+    DrawListBack: func(v)
+    begin
+        local l := self.gList;
+        local lines := Array(0, nil);
+        local n;
+        if not l then return nil;
+        n := Min(Length(l.rows) - l.top, kHvRows);
+        for i := 0 to n do AddArraySlot(lines, MakeLine(0, i * 27, 283, i * 27));
+        :Paint(v, lines, kHvGrayLine);
+        for i := 0 to n - 1 do
+            if l.rows[l.top + i][0] <> nil then :Sprite(v, l.rows[l.top + i][0], 4, i * 27 + 4);
+    end,
+
+    // ---------------- a new delver ----------------
+
+    ListFolk: func()
+    begin
+        local rows := Array(0, nil);
+        self.gNew := {folk: 0, calling: 0, stat: nil};
+        foreach f in kHvFolk do AddArraySlot(rows, [nil, f.name & "\n" & f.txt]);
+        :ShowList('folk, "Who are your people?", rows, nil, nil);
+    end,
+
+    ListCallings: func()
+    begin
+        local rows := Array(0, nil);
+        foreach c in kHvCallings do AddArraySlot(rows, [c.pic, c.name & "\n" & c.txt]);
+        :ShowList('calling, "What is your calling?", rows, nil, "Back");
+    end,
+
+    RollList: func()
+    begin
+        local new := self.gNew;
+        local f := kHvFolk[new.folk];
+        local c := kHvCallings[new.calling];
+        local rows := [[c.pic, "Keep these\n" & f.name && c.name]];
+        new.stat := Array(5, 0);
+        for i := 0 to 4 do
+        begin
+            new.stat[i] := 9 + :R(4) + :R(4) + f.st[i] + c.st[i];
+            AddArraySlot(rows, [nil, kHvStatNames[i] && new.stat[i] & "\n" &
+                ["Hits harder, carries more, digs better", "Hedge magic, wands", "Lamp magic",
+                 "Aim, armor, locks and traps", "Health and healing"][i]]);
+        end;
+        :ShowList('keep, "Your delver", rows, nil, "Again");
+    end,
+
+    AskName: func()
+    begin
+        local slip;
+        if not self.views or self.gNameSlip then return nil;
+        slip := BuildContext(kHvNameSlip);
+        slip.hvBase := self;
+        slip:Open();
+        self.gNameSlip := slip;
+        nil;
+    end,
+
+    NameDone: func()
+    begin
+        local f := self.gNameField;
+        local t := "Wick";
+        if f and f.entryLine and f.entryLine.text and StrLen(f.entryLine.text) > 0 then t := f.entryLine.text;
+        if StrLen(t) > 14 then t := SubStr(t, 0, 14);
+        if self.gNameSlip then self.gNameSlip:Close();
+        self.gNameField := nil;
+        :StartGame(Clone(t));
+    end,
+
+    Equip: func(k)
+    begin
+        local it := :NewItem(k, 1);
+        it.id := true;
+        self.gS.worn[kHvKinds[k].cat] := it;
+    end,
+
+    Stow: func(k, n)
+    begin
+        local it := :NewItem(k, n);
+        it.id := true;
+        self.gS.known[k] := true;
+        :Give(it);
+    end,
+
+    StartGame: func(name)
+    begin
+        local new := self.gNew;
+        local f := kHvFolk[new.folk];
+        local c := kHvCallings[new.calling];
+        local s;
+        try SetRandomSeed(Ticks()); onexception |evt.ex| do nil;
+        s := {name: name, folk: new.folk, calling: new.calling, stat: new.stat,
+              lv: 1, xp: 0, xpp: f.xp, hitdie: f.hd + c.hd, hp: 1, mhp: 1, hpf: 0,
+              mp: 0, mmp: 0, mpf: 0, gold: 90 + :R(60), food: 6000, depth: 0, deep: 0,
+              x: 1, y: 1, turn: 1, poison: 0, conf: 0, blind: 0, held: 0, heldsafe: 0,
+              haste: 0, hero: 0, prot: 0, recall: 0, resting: nil, kills: 0, won: nil,
+              over: nil, killer: nil, srch: 6 + f.srch, stealth: :Clamp(1 + f.stl + c.stl, 0, 9),
+              ac: 0, spd: 10, light: 1, wt: 0, wtmax: 0, mel: 0, shoot: 0, dev: 0, tdam: 0,
+              dig: 0, blows: 1, nofire: nil, nocold: nil, nopoison: nil, seeing: nil,
+              freeact: nil, regen: nil, slowfood: nil,
+              known: nil, look: nil, dead: Array(Length(kHvMons), nil),
+              pack: Array(0, nil), worn: Array(10, nil), stock: nil,
+              map: nil, mons: Array(0, nil), things: Array(0, nil), rooms: Array(0, nil)};
+        self.gS := s;
+        self.gLog := Array(0, nil);
+        self.gTask := nil;
+        self.gAim := nil;
+        self.gWonNow := nil;
+        s.mhp := s.hitdie + 8 + :Bonus(4) * 2;
+        s.hp := s.mhp;
+        :Flavours();
+        :Equip(kHvKBoots);
+        :Equip(kHvKTorch);
+        :Stow(kHvKLoaf, 3);
+        :Stow(kHvKTorch, 2);
+        :Stow(kHvKMending, 2);
+        :Stow(kHvKBell, 1);
+        if new.calling = 0 then
+        begin
+            :Equip(kHvKSword);
+            :Equip(kHvKJack);
+            :Equip(kHvKBuckler);
+        end
+        else if new.calling = 1 then
+        begin
+            :Equip(kHvKStaff);
+            :Equip(kHvKRobe);
+            :Stow(kHvKLamplight, 2);
+        end
+        else if new.calling = 2 then
+        begin
+            :Equip(kHvKDagger);
+            :Equip(kHvKRobe);
+            :Stow(kHvKShortSteps, 3);
+        end
+        else if new.calling = 3 then
+        begin
+            :Equip(kHvKDagger);
+            :Equip(kHvKJack);
+            :Equip(kHvKSling);
+            :Stow(kHvKStone, 30);
+        end
+        else
+        begin
+            :Equip(kHvKDagger);
+            :Equip(kHvKJack);
+            :Equip(kHvKHuntBow);
+            :Stow(kHvKArrow, 40);
+        end;
+        :Recalc();
+        s.mp := s.mmp;
+        :Say("Candlewick's lamps are going out one by one. Shop first, then take the mine stairs in the east.");
+        :Travel(0, 0);
+        :UpdateUI();
+    end,
+
