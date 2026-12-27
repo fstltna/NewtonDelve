@@ -92,9 +92,9 @@ Build [tntk](https://github.com/ekoeppen/tntk) with `pkg/newt0-fixes.patch` appl
 
 `python3 tests/test_game.py` runs in a simulated Newton. It tries every item, every creature, all six shops, saving, winning and both screen directions, then has a robot play delvers of each calling, checking the game's state after every move. With `-p` it runs the compiled package instead.
 
-In Einstein, installing it, the pictures, making a delver, the town and shopping have been seen to work.
+In Einstein, installing it, the pictures, making a delver, the town, shopping, the stairs and exploring the mine have been seen to work. New levels appear fairly quickly and exploring moves well.
 
-**Not tested yet:** the mine in Einstein, a real Newton (including how fast it is there), and building in NTK.
+**Not tested yet:** a whole game in Einstein, a real Newton (including how fast it is there), and building in NTK.
 
 ## License
 
