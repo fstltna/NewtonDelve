@@ -1,6 +1,6 @@
 # NewtonDelve
 
-Version 1.0.0. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+Version 1.0.1. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 A dungeon delve for the MessagePad 2000/2100 (Newton OS 2.1): the Newton version of [HollyDelve](https://github.com/fstltna/HollyDelve). A town on top, a mine underneath, and one life to get to the bottom of it.
 
@@ -19,7 +19,9 @@ Everything in HollyDelve, using the same numbers: 5 peoples and 5 callings, 16 s
 
 ## Installing
 
-Install `NewtonDelve.pkg` (about 310 KB) like any other package, in Einstein or on the 2100.
+Install `NewtonDelve.pkg` (about 255 KB) like any other package, in Einstein or on the 2100.
+
+Einstein's **Install Package** makes a temporary copy on the internal store first, so it needs about 510 KB free there during installation. If you get "Sorry, a problem has occurred (-10061)", free some space (remove old packages), restart the Newton and try again.
 
 ## Playing
 
@@ -54,7 +56,7 @@ Walk into a shop's door to trade. The game is saved when you change level and wh
 | `NewtonDelve.ns` | The same source with Unix line endings |
 | `src/` | The parts these are joined from: change things here |
 | `icon/` | Extras icon: Mac resource file for NTK, plus PICT and PNG |
-| `pkg/` | `join.py`, which makes the two files above, and what's needed to build without NTK |
+| `pkg/` | `join.py`, which makes the two files above, and what's needed to build without NTK (`shrink.py` merges identical objects) |
 | `tests/` | A simulated Newton and a robot player (Python 3 with Pillow) |
 | `tools/` | Scripts that make the tiles and data from a copy of HollyDelve, the sounds and the icon |
 

@@ -65,6 +65,8 @@ with tempfile.TemporaryDirectory() as t:
     if r.returncode or 'xception' in r.stderr.decode('latin-1') or b'rror' in r.stderr or not os.path.exists(t + '/NewtonDelve.pkg'):
         sys.exit(r.stderr.decode('latin-1') + log[-1500:])
     if '-v' in sys.argv: print(log)
+    sys.path.insert(0, here); from shrink import shrink
+    pkg = shrink(open(t + '/NewtonDelve.pkg', 'rb').read()); open(t + '/NewtonDelve.pkg', 'wb').write(pkg)
     # an unpatched tntk produces functions that unbalance the Newton's stack
     if subprocess.run([sys.executable, root + '/tests/pkgcheck.py', t + '/NewtonDelve.pkg']).returncode:
         sys.exit('Not saved. Has newt0-fixes.patch been applied to tntk?')

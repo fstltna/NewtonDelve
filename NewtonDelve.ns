@@ -18,7 +18,7 @@
 // =====================================================================
 
 // Version shown in About. Bumped with every change; see CHANGELOG.md.
-DefConst('kHvVersion, "1.0.0");
+DefConst('kHvVersion, "1.0.1");
 
 DefConst('kHvFrameStyle, {penSize: 2, penPattern: vfBlack, fillPattern: vfWhite});
 DefConst('kHvDarkStyle,  {penSize: 1, penPattern: vfBlack, fillPattern: vfBlack});
@@ -252,7 +252,7 @@ DefConst('kHvNameSlip, {
          viewSetupDoneScript: func()
          begin
              inherited:?viewSetupDoneScript();
-             SetValue(self.entryLine, 'text, "Wick");
+             SetValue(self.entryLine, 'text, Clone("Wick"));
              hvBase.gNameField := self;
          end},
         {_proto: protoTextButton, text: "Begin",
