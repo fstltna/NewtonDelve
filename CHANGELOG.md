@@ -3,6 +3,12 @@
 The version is set in `src/views.ns` (`kHvVersion`) and shown in the About slip.
 When you build a release, set the same number in NTK's Project Settings.
 
+## 1.0.3 (2026-12-26)
+
+- Tapping stairs takes them, whether you're far away, beside them or on them.
+  The Stairs button walks there and takes them in one go.
+- Explore in town heads for the mine.
+
 ## 1.0.2 (2026-12-26)
 
 - Lists (New, Pack, Worn, Cast, shops...) open on a real Newton. They failed

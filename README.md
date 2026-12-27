@@ -1,6 +1,6 @@
 # NewtonDelve
 
-Version 1.0.2. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+Version 1.0.3. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 A dungeon delve for the MessagePad 2000/2100 (Newton OS 2.1): the Newton version of [HollyDelve](https://github.com/fstltna/HollyDelve). A town on top, a mine underneath, and one life to get to the bottom of it.
 
@@ -31,13 +31,14 @@ Tap **New**, choose your people and calling, and give a name.
 |---|---|
 | A cell | Walks there. Beside you: steps, opens, fights |
 | A creature further off | Says what it is |
+| Stairs | Walks there and takes them, also when you stand on them |
 | Yourself | Waits a turn |
 | Anything during a walk or rest | Stops it |
 
 | Button | What it does |
 |---|---|
-| Explore, Rest, Search | Go on until something happens |
-| Stairs | Uses them, or walks to stairs you've seen |
+| Explore, Rest, Search | Go on until something happens. In town, Explore heads for the mine |
+| Stairs | Walks to stairs down that you've seen, and takes them |
 | Pack, Worn | Use, drop, put on, take off |
 | Cast, Fire | Then tap a target, or tap the button again for the framed one |
 | Dig | Then tap the side to dig |
@@ -91,9 +92,9 @@ Build [tntk](https://github.com/ekoeppen/tntk) with `pkg/newt0-fixes.patch` appl
 
 `python3 tests/test_game.py` runs in a simulated Newton. It tries every item, every creature, all six shops, saving, winning and both screen directions, then has a robot play delvers of each calling, checking the game's state after every move. With `-p` it runs the compiled package instead.
 
-In Einstein, installing it and the title screen, with its gray pictures, have been seen to work.
+In Einstein, installing it, the pictures, making a delver, the town and shopping have been seen to work.
 
-**Not tested yet:** playing in Einstein, a real Newton (including how fast it is there), and building in NTK.
+**Not tested yet:** the mine in Einstein, a real Newton (including how fast it is there), and building in NTK.
 
 ## License
 

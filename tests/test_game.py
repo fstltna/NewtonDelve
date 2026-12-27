@@ -189,12 +189,25 @@ def test_rules():
         s.hp = s.mhp
         if s.depth: n.tap(s.x, s.y); check(n)
     assert s.depth == 0; s.recall = 2; n.tap(s.x, s.y); n.tap(s.x, s.y); assert s.depth == 3; check(n)
+    # stairs: tapped from afar, from beside and from on top; and by button
+    def at_mine(): s.mons.clear(); do(n, 'Travel', 0, 0); s.hp = s.mhp; s.conf = s.blind = s.held = s.recall = s.poison = 0
+    for way in range(6):
+        at_mine(); y = 8; ok(n)
+        if way == 0: n.tap(22, y)
+        elif way == 1: s.x = 21; n.tap(22, y)
+        elif way == 2: s.x = 22; n.tap(22, y)
+        elif way == 3: n.click('Stairs')
+        elif way == 4: n.click('Explore')
+        else: s.x = 22; n.click('Stairs')
+        n.run(9000); check(n); assert s.depth == 1 and what(s, s.x, s.y) == 11, ('way', way, s.depth)
+    s.mons.clear(); do(n, 'MarkAll'); n.tap(s.x, s.y); check(n); assert s.depth == 0 and what(s, s.x, s.y) != 10, 'back up'
+    do(n, 'Travel', 3, 0)
     # reports, prefs and the map
     n.click('Me'); assert 'Stoneborn Warden' in pages(n)[0]; n.click('Log'); pages(n); n.click('Hall'); pages(n); n.click('Map'); ok(n)
     if PICS: n.shot(PICS + '/map.png')
     n.close(n.slips[-1]); do(n, 'ShowPrefs'); n.click('OK', n.slips[-1]); ok(n)
     info = next(k for k in n.base[sym('kids')] if n.ip.lookup(k, sym('DoInfoHelp'), False)[1])
-    n.ip.send(info, 'DoInfoHelp', []); assert len(pages(n)) == 4; n.ip.send(info, 'DoInfoAbout', []); assert '1.0.2' in pages(n)[0]
+    n.ip.send(info, 'DoInfoHelp', []); assert len(pages(n)) == 4; n.ip.send(info, 'DoInfoAbout', []); assert '1.0.3' in pages(n)[0]
     # the game comes back after closing, exactly as it was
     want = (s.x, s.y, s.hp, s.turn, bytes(s.map), len(s.mons), names()); p = n.prefs; n.close(n.base); ok(n); n = Newton(480, 274, seed=4, prefs=p); s = G(n); check(n)
     assert (s.x, s.y, s.hp, s.turn, bytes(s.map), len(s.mons), [do(n, 'ItemName', it) for it in s.pack]) == want

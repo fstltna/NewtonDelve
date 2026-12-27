@@ -18,7 +18,7 @@
 // =====================================================================
 
 // Version shown in About. Bumped with every change; see CHANGELOG.md.
-DefConst('kHvVersion, "1.0.2");
+DefConst('kHvVersion, "1.0.3");
 
 DefConst('kHvFrameStyle, {penSize: 2, penPattern: vfBlack, fillPattern: vfWhite});
 DefConst('kHvDarkStyle,  {penSize: 1, penPattern: vfBlack, fillPattern: vfBlack});
@@ -36,14 +36,17 @@ DefConst('kHvDirY, [-1, -1, 0, 1, 1, 1, 0, -1]);
 DefConst('kHvWalkOrder, [0, 2, 4, 6, 1, 3, 5, 7]);     // straight before slanting
 DefConst('kHvStep, [-96, -95, 1, 97, 96, 95, -1, -97]);
 
+DefConst('kHvStairs, [nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, true, true, nil, nil, nil, nil,
+    nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+    nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil]);
 DefConst('kHvBottom, 20);            // the deepest level
 DefConst('kHvMaxLevel, 30);          // of a delver
 DefConst('kHvMaxPack, 22);
 DefConst('kHvRows, 8);               // rows in a list window
 
 DefConst('kHvHelpPages, [
-    "Candlewick's mine broke into something old, and now lamps go out by themselves. Twenty levels down lies Ummoth, the Unlit. Put an end to it, and bring back some gold.\n\nTap a cell to walk there. Tap a creature beside you to fight it, or one further off to see what it is. Tap yourself to wait a turn.\n\nAnything you tap stops a walk or a rest.",
-    "Explore: walk on until something happens\nRest: until healed or disturbed\nStairs: use them, or walk to known ones\nSearch: for hidden doors and traps\nPack, Worn: use, drop, put on, take off\nCast, Fire: then tap a target, or tap the button again for the marked one\nDig: then tap the side to dig\nLook: what is in view\nMap: tap a place on it to walk there",
+    "Candlewick's mine broke into something old, and now lamps go out by themselves. Twenty levels down lies Ummoth, the Unlit. Put an end to it, and bring back some gold.\n\nTap a cell to walk there. Tap a creature beside you to fight it, or one further off to see what it is. Tap yourself to wait a turn. Tap stairs to take them, also when you stand on them.\n\nAnything you tap stops a walk or a rest.",
+    "Explore: walk on until something happens\nRest: until healed or disturbed\nStairs: walk to stairs down that you've seen, and take them\nSearch: for hidden doors and traps\nPack, Worn: use, drop, put on, take off\nCast, Fire: then tap a target, or tap the button again for the marked one\nDig: then tap the side to dig\nLook: what is in view\nMap: tap a place on it to walk there",
     "Walk into a shop's door to trade. Buy light, food and a Scroll of the Homeward Bell: it takes you home, and back down again.\n\nLamps burn down. Lanterns take oil; torches have to be replaced.\n\nThe first blow on a sleeping creature always lands, and lands hard.\n\nFight packs in a corridor. Kill thieves quickly and you get your gold back.",
     "Unknown potions and scrolls usually name themselves when used. Most are kind.\n\nWith a pick in hand, tap the rock beside you to dig. Some veins gleam with gold.\n\nDeath is final. The game saves itself when you change level and when you close it."
 ]);
@@ -7242,6 +7245,7 @@ DefConst('kHvBase, {
         self.gDisturb := nil;
         if x = s.x and y = s.y then
         begin
+            if :OnStairs() then return :TakeStairs();
             :PickUp();
             return :Done();
         end;
@@ -7249,20 +7253,33 @@ DefConst('kHvBase, {
             return :Tell(kHvMons[m.t].name & ":" && kHvMons[m.t].txt);
         if :Dist(x, y, s.x, s.y) = 1 then
         begin
+            path := s.depth;
             if :StepBy(x - s.x, y - s.y) then :EndTurn();
+            // stepping onto stairs takes them
+            if s.hp > 0 and s.depth = path and s.x = x and s.y = y and :OnStairs() then return :TakeStairs();
             return :After();
         end;
         if not :IsSeen(y * 96 + x) then return :Tell("You have not been there yet. Try Explore.");
         path := :FindPath(y * 96 + x);
         if not path then return :Tell("You know no way to get there.");
-        :BeginTask({kind: 'walk, path: path, at: 0, tries: 0});
+        path := {kind: 'walk, path: path, at: 0, tries: 0};
+        path.enter := kHvStairs[:What(y * 96 + x)];
+        :BeginTask(path);
+    end,
+
+    OnStairs: func() kHvStairs[:What(self.gS.y * 96 + self.gS.x)],
+
+    TakeStairs: func()
+    begin
+        local s := self.gS;
+        if :What(s.y * 96 + s.x) = 10 then :Travel(s.depth + 1, 1) else :Travel(s.depth - 1, 2);
+        :After();
     end,
 
     Explore: func()
     begin
         local s := self.gS;
-        if s.depth = 0 then
-            return :Tell("You know every stone of Candlewick already. The mine is to the east.");
+        if s.depth = 0 then return :Stairs();        // nothing new in town: off to the mine
         foreach m in s.mons do
             if m.slp = 0 and :CanSee(m.x, m.y) then
                 return :Tell("Not with" && :MonThe(m) && "watching.");
@@ -7288,13 +7305,8 @@ DefConst('kHvBase, {
     Stairs: func()
     begin
         local s := self.gS;
-        local f := :What(s.y * 96 + s.x);
-        local i, path;
-        if f = 10 or f = 11 then
-        begin
-            if f = 10 then :Travel(s.depth + 1, 1) else :Travel(s.depth - 1, 2);
-            return :After();
-        end;
+        local f, i, path;
+        if :OnStairs() then return :TakeStairs();
         // walk to stairs you know about
         i := 0;
         while i < 5376 and not path do
@@ -7304,13 +7316,14 @@ DefConst('kHvBase, {
             i := i + 1;
         end;
         if not path then return :Tell("There are no stairs here, and you have not seen any that lead down.");
-        :Say("You head for the stairs.");
-        :BeginTask({kind: 'walk, path: path, at: 0, tries: 0});
+        if s.depth = 0 then :Say("You head for the mine.") else :Say("You head for the stairs.");
+        :BeginTask({kind: 'walk, path: path, at: 0, tries: 0, enter: true});
     end,
 
     // ---------------- things that take many turns ----------------
     //
-    // gTask is {kind: 'walk, 'explore or 'rest, path, at, tries}.  A few turns
+    // gTask is {kind: 'walk, 'explore or 'rest, path, at, tries, enter: take the
+    // stairs at the end}.  A few turns
     // are played at a time, so that the screen keeps up and a tap can stop it.
 
     BeginTask: func(task)
@@ -7349,7 +7362,15 @@ DefConst('kHvBase, {
             else if not :WalkOn(t) then self.gTask := nil;
             if s.hp <= 0 then self.gTask := nil;
         end;
-        if not self.gTask then return :StopTask();
+        if not self.gTask then
+        begin
+            if t.enter and t.at >= Length(t.path) and s.hp > 0 and :OnStairs() then
+            begin
+                s.resting := nil;
+                return :TakeStairs();
+            end;
+            return :StopTask();
+        end;
         :UpdateUI();
         AddDelayedSend(self, 'TaskGo, [no], 1);
         nil;

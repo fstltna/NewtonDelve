@@ -81,6 +81,7 @@
         self.gDisturb := nil;
         if x = s.x and y = s.y then
         begin
+            if :OnStairs() then return :TakeStairs();
             :PickUp();
             return :Done();
         end;
@@ -88,20 +89,33 @@
             return :Tell(kHvMons[m.t].name & ":" && kHvMons[m.t].txt);
         if :Dist(x, y, s.x, s.y) = 1 then
         begin
+            path := s.depth;
             if :StepBy(x - s.x, y - s.y) then :EndTurn();
+            // stepping onto stairs takes them
+            if s.hp > 0 and s.depth = path and s.x = x and s.y = y and :OnStairs() then return :TakeStairs();
             return :After();
         end;
         if not :IsSeen(y * 96 + x) then return :Tell("You have not been there yet. Try Explore.");
         path := :FindPath(y * 96 + x);
         if not path then return :Tell("You know no way to get there.");
-        :BeginTask({kind: 'walk, path: path, at: 0, tries: 0});
+        path := {kind: 'walk, path: path, at: 0, tries: 0};
+        path.enter := kHvStairs[:What(y * 96 + x)];
+        :BeginTask(path);
+    end,
+
+    OnStairs: func() kHvStairs[:What(self.gS.y * 96 + self.gS.x)],
+
+    TakeStairs: func()
+    begin
+        local s := self.gS;
+        if :What(s.y * 96 + s.x) = 10 then :Travel(s.depth + 1, 1) else :Travel(s.depth - 1, 2);
+        :After();
     end,
 
     Explore: func()
     begin
         local s := self.gS;
-        if s.depth = 0 then
-            return :Tell("You know every stone of Candlewick already. The mine is to the east.");
+        if s.depth = 0 then return :Stairs();        // nothing new in town: off to the mine
         foreach m in s.mons do
             if m.slp = 0 and :CanSee(m.x, m.y) then
                 return :Tell("Not with" && :MonThe(m) && "watching.");
@@ -127,13 +141,8 @@
     Stairs: func()
     begin
         local s := self.gS;
-        local f := :What(s.y * 96 + s.x);
-        local i, path;
-        if f = 10 or f = 11 then
-        begin
-            if f = 10 then :Travel(s.depth + 1, 1) else :Travel(s.depth - 1, 2);
-            return :After();
-        end;
+        local f, i, path;
+        if :OnStairs() then return :TakeStairs();
         // walk to stairs you know about
         i := 0;
         while i < 5376 and not path do
@@ -143,13 +152,14 @@
             i := i + 1;
         end;
         if not path then return :Tell("There are no stairs here, and you have not seen any that lead down.");
-        :Say("You head for the stairs.");
-        :BeginTask({kind: 'walk, path: path, at: 0, tries: 0});
+        if s.depth = 0 then :Say("You head for the mine.") else :Say("You head for the stairs.");
+        :BeginTask({kind: 'walk, path: path, at: 0, tries: 0, enter: true});
     end,
 
     // ---------------- things that take many turns ----------------
     //
-    // gTask is {kind: 'walk, 'explore or 'rest, path, at, tries}.  A few turns
+    // gTask is {kind: 'walk, 'explore or 'rest, path, at, tries, enter: take the
+    // stairs at the end}.  A few turns
     // are played at a time, so that the screen keeps up and a tap can stop it.
 
     BeginTask: func(task)
@@ -188,7 +198,15 @@
             else if not :WalkOn(t) then self.gTask := nil;
             if s.hp <= 0 then self.gTask := nil;
         end;
-        if not self.gTask then return :StopTask();
+        if not self.gTask then
+        begin
+            if t.enter and t.at >= Length(t.path) and s.hp > 0 and :OnStairs() then
+            begin
+                s.resting := nil;
+                return :TakeStairs();
+            end;
+            return :StopTask();
+        end;
         :UpdateUI();
         AddDelayedSend(self, 'TaskGo, [no], 1);
         nil;

@@ -18,7 +18,7 @@
 // =====================================================================
 
 // Version shown in About. Bumped with every change; see CHANGELOG.md.
-DefConst('kHvVersion, "1.0.2");
+DefConst('kHvVersion, "1.0.3");
 
 DefConst('kHvFrameStyle, {penSize: 2, penPattern: vfBlack, fillPattern: vfWhite});
 DefConst('kHvDarkStyle,  {penSize: 1, penPattern: vfBlack, fillPattern: vfBlack});
@@ -36,14 +36,17 @@ DefConst('kHvDirY, [-1, -1, 0, 1, 1, 1, 0, -1]);
 DefConst('kHvWalkOrder, [0, 2, 4, 6, 1, 3, 5, 7]);     // straight before slanting
 DefConst('kHvStep, [-96, -95, 1, 97, 96, 95, -1, -97]);
 
+DefConst('kHvStairs, [nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, true, true, nil, nil, nil, nil,
+    nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+    nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil]);
 DefConst('kHvBottom, 20);            // the deepest level
 DefConst('kHvMaxLevel, 30);          // of a delver
 DefConst('kHvMaxPack, 22);
 DefConst('kHvRows, 8);               // rows in a list window
 
 DefConst('kHvHelpPages, [
-    "Candlewick's mine broke into something old, and now lamps go out by themselves. Twenty levels down lies Ummoth, the Unlit. Put an end to it, and bring back some gold.\n\nTap a cell to walk there. Tap a creature beside you to fight it, or one further off to see what it is. Tap yourself to wait a turn.\n\nAnything you tap stops a walk or a rest.",
-    "Explore: walk on until something happens\nRest: until healed or disturbed\nStairs: use them, or walk to known ones\nSearch: for hidden doors and traps\nPack, Worn: use, drop, put on, take off\nCast, Fire: then tap a target, or tap the button again for the marked one\nDig: then tap the side to dig\nLook: what is in view\nMap: tap a place on it to walk there",
+    "Candlewick's mine broke into something old, and now lamps go out by themselves. Twenty levels down lies Ummoth, the Unlit. Put an end to it, and bring back some gold.\n\nTap a cell to walk there. Tap a creature beside you to fight it, or one further off to see what it is. Tap yourself to wait a turn. Tap stairs to take them, also when you stand on them.\n\nAnything you tap stops a walk or a rest.",
+    "Explore: walk on until something happens\nRest: until healed or disturbed\nStairs: walk to stairs down that you've seen, and take them\nSearch: for hidden doors and traps\nPack, Worn: use, drop, put on, take off\nCast, Fire: then tap a target, or tap the button again for the marked one\nDig: then tap the side to dig\nLook: what is in view\nMap: tap a place on it to walk there",
     "Walk into a shop's door to trade. Buy light, food and a Scroll of the Homeward Bell: it takes you home, and back down again.\n\nLamps burn down. Lanterns take oil; torches have to be replaced.\n\nThe first blow on a sleeping creature always lands, and lands hard.\n\nFight packs in a corridor. Kill thieves quickly and you get your gold back.",
     "Unknown potions and scrolls usually name themselves when used. Most are kind.\n\nWith a pick in hand, tap the rock beside you to dig. Some veins gleam with gold.\n\nDeath is final. The game saves itself when you change level and when you close it."
 ]);
