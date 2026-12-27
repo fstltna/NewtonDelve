@@ -1,6 +1,6 @@
 # NewtonDelve
 
-Version 1.0.1. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+Version 1.0.2. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 A dungeon delve for the MessagePad 2000/2100 (Newton OS 2.1): the Newton version of [HollyDelve](https://github.com/fstltna/HollyDelve). A town on top, a mine underneath, and one life to get to the bottom of it.
 
@@ -91,7 +91,9 @@ Build [tntk](https://github.com/ekoeppen/tntk) with `pkg/newt0-fixes.patch` appl
 
 `python3 tests/test_game.py` runs in a simulated Newton. It tries every item, every creature, all six shops, saving, winning and both screen directions, then has a robot play delvers of each calling, checking the game's state after every move. With `-p` it runs the compiled package instead.
 
-**Not tested yet:** Einstein, a real Newton (including how fast it is there), and building in NTK.
+In Einstein, installing it and the title screen, with its gray pictures, have been seen to work.
+
+**Not tested yet:** playing in Einstein, a real Newton (including how fast it is there), and building in NTK.
 
 ## License
 

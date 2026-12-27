@@ -18,7 +18,7 @@
 // =====================================================================
 
 // Version shown in About. Bumped with every change; see CHANGELOG.md.
-DefConst('kHvVersion, "1.0.1");
+DefConst('kHvVersion, "1.0.2");
 
 DefConst('kHvFrameStyle, {penSize: 2, penPattern: vfBlack, fillPattern: vfWhite});
 DefConst('kHvDarkStyle,  {penSize: 1, penPattern: vfBlack, fillPattern: vfBlack});
@@ -189,7 +189,7 @@ DefConst('kHvListRow, {
     row: 0,
     viewSetupFormScript: func()
     begin
-        self.viewBounds := RelBounds(34, 27 + self.row * 27, 252, 25);
+        self.viewBounds := {left: 34, top: 27 + self.row * 27, right: 286, bottom: 52 + self.row * 27};
         self.text := hvBase:RowText(self.row);
     end,
     viewSetupDoneScript: func() hvBase.gRowViews[self.row] := self

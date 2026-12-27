@@ -194,7 +194,7 @@ def test_rules():
     if PICS: n.shot(PICS + '/map.png')
     n.close(n.slips[-1]); do(n, 'ShowPrefs'); n.click('OK', n.slips[-1]); ok(n)
     info = next(k for k in n.base[sym('kids')] if n.ip.lookup(k, sym('DoInfoHelp'), False)[1])
-    n.ip.send(info, 'DoInfoHelp', []); assert len(pages(n)) == 4; n.ip.send(info, 'DoInfoAbout', []); assert '1.0.1' in pages(n)[0]
+    n.ip.send(info, 'DoInfoHelp', []); assert len(pages(n)) == 4; n.ip.send(info, 'DoInfoAbout', []); assert '1.0.2' in pages(n)[0]
     # the game comes back after closing, exactly as it was
     want = (s.x, s.y, s.hp, s.turn, bytes(s.map), len(s.mons), names()); p = n.prefs; n.close(n.base); ok(n); n = Newton(480, 274, seed=4, prefs=p); s = G(n); check(n)
     assert (s.x, s.y, s.hp, s.turn, bytes(s.map), len(s.mons), [do(n, 'ItemName', it) for it in s.pack]) == want

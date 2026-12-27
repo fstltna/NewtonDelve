@@ -115,16 +115,20 @@ class Newton:
     def build(s, t): return s.make(t, None)
     def open(s, v):
         ip = s.ip
-        ip.send(v, 'viewSetupFormScript', [])
+        ip.send(v, 'viewSetupFormScript', []); s.placed(v)
         kids = []
         for t in ip.get(v, sym('stepChildren')) or []:
             k = s.make(t, v); kids.append(k)
             _, pr = ip.lookup(k, sym('label'), False)
             if pr: k[sym('entryLine')] = F(text='')
-            ip.send(k, 'viewSetupFormScript', []); ip.send(k, 'viewSetupDoneScript', [])
+            ip.send(k, 'viewSetupFormScript', []); s.placed(k); ip.send(k, 'viewSetupDoneScript', [])
         v[sym('kids')] = kids; v[sym('isopen')] = True
         if v is not s.base: s.slips.append(v)
         ip.send(v, 'viewSetupDoneScript', [])
+    def placed(s, v):
+        """as Newton OS insists"""
+        b = s.ip.get(v, sym('viewBounds'))
+        if not isinstance(b, Frame) or any(type(b.get(sym(q))) is not int for q in ('left', 'top', 'right', 'bottom')): raise NSError('View missing viewBounds.')
     def close(s, v):
         s.ip.send(v, 'viewQuitScript', [])
         v[sym('isopen')] = None

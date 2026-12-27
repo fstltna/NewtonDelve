@@ -70,5 +70,7 @@ with tempfile.TemporaryDirectory() as t:
     # an unpatched tntk produces functions that unbalance the Newton's stack
     if subprocess.run([sys.executable, root + '/tests/pkgcheck.py', t + '/NewtonDelve.pkg']).returncode:
         sys.exit('Not saved. Has newt0-fixes.patch been applied to tntk?')
+    r = subprocess.run([sys.executable, root + '/tests/names.py', t + '/NewtonDelve.pkg'], capture_output=True, text=True)
+    if r.returncode: sys.exit('Not saved.\n' + r.stdout + r.stderr)
     shutil.copy(t + '/NewtonDelve.pkg', root + '/NewtonDelve.pkg')
 print('NewtonDelve.pkg', os.path.getsize(root + '/NewtonDelve.pkg'), 'bytes')
