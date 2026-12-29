@@ -1,6 +1,6 @@
 # NewtonDelve
 
-Version 1.0.3. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+Version 1.0.4. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 A dungeon delve for the MessagePad 2000/2100 (Newton OS 2.1): the Newton version of [HollyDelve](https://github.com/fstltna/HollyDelve). A town on top, a mine underneath, and one life to get to the bottom of it.
 

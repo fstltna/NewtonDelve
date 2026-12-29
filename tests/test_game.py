@@ -207,7 +207,7 @@ def test_rules():
     if PICS: n.shot(PICS + '/map.png')
     n.close(n.slips[-1]); do(n, 'ShowPrefs'); n.click('OK', n.slips[-1]); ok(n)
     info = next(k for k in n.base[sym('kids')] if n.ip.lookup(k, sym('DoInfoHelp'), False)[1])
-    n.ip.send(info, 'DoInfoHelp', []); assert len(pages(n)) == 4; n.ip.send(info, 'DoInfoAbout', []); assert '1.0.3' in pages(n)[0]
+    n.ip.send(info, 'DoInfoHelp', []); assert len(pages(n)) == 4; n.ip.send(info, 'DoInfoAbout', []); assert '1.0.4' in pages(n)[0]
     # the game comes back after closing, exactly as it was
     want = (s.x, s.y, s.hp, s.turn, bytes(s.map), len(s.mons), names()); p = n.prefs; n.close(n.base); ok(n); n = Newton(480, 274, seed=4, prefs=p); s = G(n); check(n)
     assert (s.x, s.y, s.hp, s.turn, bytes(s.map), len(s.mons), [do(n, 'ItemName', it) for it in s.pack]) == want
@@ -217,7 +217,7 @@ def test_rules():
         if not s.won: n.tap(g(m, 'x'), g(m, 'y')) if max(abs(g(m, 'x') - s.x), abs(g(m, 'y') - s.y)) == 1 else n.tap(s.x, s.y); m[sym('hp')] = min(1, g(m, 'hp')); s.hp = 5000; s.conf = s.blind = 0
     assert s.won and not s.over; n.run(400); assert 'Ummoth comes apart' in pages(n)[0]; check(n)
     # both ways up, nothing overlaps
-    for w, h in ((320, 434), (480, 274)):
+    for w, h in ((320, 434), (480, 274), (434, 320)):
         n = Newton(w, h, seed=6); start(n); L = do(n, 'Layout'); box = [L[k] for k in L if isinstance(L[k], Frame)] + list(L[sym('btns')]); q = [[b[sym(k)] for k in ('left', 'top', 'right', 'bottom')] for b in box]
         iv = next(k for k in n.base[sym('kids')] if n.ip.lookup(k, sym('DoInfoHelp'), False)[1]); q.append([n.bounds(iv)[sym(k)] for k in ('left', 'top', 'right', 'bottom')])
         for i, a in enumerate(q):

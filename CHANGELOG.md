@@ -3,6 +3,11 @@
 The version is set in `src/views.ns` (`kHvVersion`) and shown in the About slip.
 When you build a release, set the same number in NTK's Project Settings.
 
+## 1.0.4 (2026-12-28)
+
+- Fits the screen sideways when the button bar is at the side. The last column
+  of buttons (Stairs, Worn, Dig, Me) and the Hall button were cut off.
+
 ## 1.0.3 (2026-12-26)
 
 - Tapping stairs takes them, whether you're far away, beside them or on them.

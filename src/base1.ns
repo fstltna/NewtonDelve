@@ -109,6 +109,20 @@ DefConst('kHvBase, {
         local btns := Array(15, nil);
         local x;
         for i := 0 to 2 do btns[12 + i] := RelBounds(31 + i * 42, btnTop + 1, 36, 14);
+        // sideways with the button bar at the side: narrower, but higher
+        if w > h and h >= 300 then
+        begin
+            x := 314;
+            for i := 0 to 11 do
+                btns[i] := RelBounds(x + 2 + (i mod 2) * 58, 110 + (i div 2) * 19, 52, 13);
+            return {btnTop: btnTop, infoLeft: 6, btns: btns,
+                    board: RelBounds(5, 5, 304, 264),
+                    status: RelBounds(5, 273, 304, 15),
+                    healthT: RelBounds(x, 5, w - x - 6, 13), healthBar: RelBounds(x, 19, w - x - 6, 7),
+                    manaT: RelBounds(x, 29, w - x - 6, 13), manaBar: RelBounds(x, 43, w - x - 6, 7),
+                    info: RelBounds(x, 54, w - x - 4, 52),
+                    logBox: RelBounds(x, 222, w - x - 4, btnTop - 226)};
+        end;
         if w > h then
         begin
             x := 314;

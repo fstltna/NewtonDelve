@@ -18,7 +18,7 @@
 // =====================================================================
 
 // Version shown in About. Bumped with every change; see CHANGELOG.md.
-DefConst('kHvVersion, "1.0.3");
+DefConst('kHvVersion, "1.0.4");
 
 DefConst('kHvFrameStyle, {penSize: 2, penPattern: vfBlack, fillPattern: vfWhite});
 DefConst('kHvDarkStyle,  {penSize: 1, penPattern: vfBlack, fillPattern: vfBlack});
